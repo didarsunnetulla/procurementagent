@@ -125,15 +125,55 @@ procurement-agent/
 ├── web/index.html           # веб-интерфейс
 ├── data/sample_data.json    # демо-данные (вымышленные)
 ├── scripts/generate_sample_data.py
+├── eval/                # оценка ИИ: кейсы, скрипт, результаты
+├── agent-logs/          # сессии с агентом
 ├── tests/
 └── docs/architecture.md
 ```
+
+## Оценка ИИ-функции
+
+20 тестовых вопросов (`eval/cases.json`): поиск, аналитика и сравнение на русском, английском и казахском. Эталонные ответы считаются кодом из демо-данных. Для каждого вопроса проверяется:
+
+- **tool** — агент вызвал нужный инструмент;
+- **args** — передал правильные фильтры (регион, категория, сумма, БИН);
+- **answer** — в ответе есть верные факты (номера записей, количества, экономия);
+- **faithful** — в ответе нет выдуманных номеров тендеров или договоров.
+
+```bash
+python eval/run_eval.py --mode fallback   # базовый режим по правилам (baseline)
+python eval/run_eval.py --mode llm        # ИИ-агент, нужен ANTHROPIC_API_KEY
+```
+
+| Режим | Pass rate | Tool | Args | Answer | Faithful | ru | en | kk |
+|---|---|---|---|---|---|---|---|---|
+| Базовый (правила) | 35% | 75% | 50% | 45% | 55% | 46.7% | 0% | 0% |
+| ИИ-агент (Claude) | *запустите `--mode llm`* | | | | | | | |
+
+Подробные результаты лежат в `eval/results/`.
 
 ## Тесты
 
 ```bash
 pytest -q
 ```
+
+## Процесс разработки с агентом
+
+| Файл | Содержание |
+|---|---|
+| [PLAN.md](PLAN.md) | План и распределение задач |
+| [AGENTS.md](AGENTS.md) | Инструкции для ИИ-агента |
+| [DECISIONS.md](DECISIONS.md) | Решения и ошибки агента |
+| [agent-logs/](agent-logs/) | Ключевые сессии с агентом |
+| [REFLECTION.md](REFLECTION.md) | Рефлексия команды |
+
+## Используемые компоненты
+
+- [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [Pydantic](https://docs.pydantic.dev), [httpx](https://www.python-httpx.org): веб-сервер и HTTP;
+- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): модель Claude для агента;
+- [pytest](https://pytest.org): тесты;
+- Унифицированные сервисы (OWS API) портала [goszakup.gov.kz](https://goszakup.gov.kz): источник реальных данных.
 
 ## Дорожная карта
 
