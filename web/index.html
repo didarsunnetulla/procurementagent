@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procurement Agent — AI</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#66707a; --line:#e3e6ea; --acc:#0b6e4f; --acc2:#e8f3ef; --warn:#b54708; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 28px; background:var(--card); border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  header span { color:var(--muted); font-size:13px; }
+  #status { margin-left:auto; font-size:12px; color:var(--muted); }
+  main { max-width:1200px; margin:0 auto; padding:24px; display:grid; grid-template-columns: 1fr 400px; gap:20px; }
+  @media (max-width: 960px){ main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; }
+  h2 { margin:0 0 12px; font-size:16px; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .tabs button { border:1px solid var(--line); background:#fff; padding:6px 12px; border-radius:6px; cursor:pointer; }
+  .tabs button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  form.filters { display:grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap:8px; margin-bottom:12px; }
+  input, select { padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; min-width:0; }
+  button.primary { background:var(--acc); color:#fff; border:0; padding:8px 14px; border-radius:6px; cursor:pointer; font:inherit; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  td.num { text-align:right; white-space:nowrap; font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; background:var(--acc2); color:var(--acc); font-size:12px; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }
+  .kpi { background:var(--acc2); border-radius:8px; padding:10px 12px; }
+  .kpi b { display:block; font-size:18px; }
+  .kpi small { color:var(--muted); }
+  #chat { display:flex; flex-direction:column; height:calc(100vh - 140px); min-height:480px; }
+  #log { flex:1; overflow:auto; display:flex; flex-direction:column; gap:10px; padding-right:4px; }
+  .msg { padding:10px 12px; border-radius:10px; white-space:pre-wrap; font-size:14px; }
+  .me { background:var(--acc); color:#fff; align-self:flex-end; max-width:85%; }
+  .bot { background:#f0f2f4; align-self:flex-start; max-width:95%; }
+  .trace { font-size:11px; color:var(--muted); margin-top:4px; }
+  #ask { display:flex; gap:8px; margin-top:10px; }
+  #ask input { flex:1; }
+  .hints { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .hints button { border:1px solid var(--line); background:#fff; border-radius:99px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  .flag { color:var(--warn); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Procurement Agent — AI</h1>
+  <span>Поиск, анализ и сравнение госзакупок Казахстана</span>
+  <div id="status">…</div>
+</header>
+<main>
+  <section class="card">
+    <div class="tabs">
+      <button data-tab="tenders" class="on">Тендеры</button>
+      <button data-tab="contracts">Договоры</button>
+      <button data-tab="analytics">Аналитика</button>
+    </div>
+    <form class="filters" id="filters">
+      <input name="q" placeholder="Ключевые слова: ремонт, мебель, охрана…">
+      <select name="region"><option value="">Все регионы</option></select>
+      <select name="category"><option value="">Все категории</option><option>Товары</option><option>Работы</option><option>Услуги</option></select>
+      <input name="min_amount" type="number" placeholder="Сумма от, ₸">
+      <button class="primary">Найти</button>
+    </form>
+    <div id="compareBar" style="display:none;margin-bottom:10px"><button class="primary" id="compareBtn">Сравнить выбранные</button></div>
+    <div id="results"></div>
+  </section>
+
+  <aside class="card" id="chat">
+    <h2>ИИ-агент</h2>
+    <div class="hints">
+      <button>Найди тендеры на ремонт в Алматы</button>
+      <button>Аналитика по услугам: топ поставщиков</button>
+      <button>Договоры больше 100 млн</button>
+    </div>
+    <div id="log"></div>
+    <form id="ask"><input name="m" placeholder="Спросите о закупках…" autocomplete="off"><button class="primary">→</button></form>
+  </aside>
+</main>
+
+<script>
+const REGIONS = ["Астана","Алматы","Шымкент","Карагандинская обл.","Актюбинская обл.","Атырауская обл.","ВКО","Павлодарская обл.","Костанайская обл.","Мангистауская обл."];
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? "—" : Math.round(n).toLocaleString("ru-RU") + " ₸";
+const esc = s => String(s ?? "—").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let tab = "tenders"; const selected = new Set();
+
+REGIONS.forEach(r => $("select[name=region]").insertAdjacentHTML("beforeend", `<option>${r}</option>`));
+
+fetch("/api/health").then(r => r.json()).then(h => {
+  $("#status").textContent = `Данные: ${h.data_source === "mock" ? "демо" : "goszakup.gov.kz"} · ИИ: ${h.llm ? "Claude" : "базовый режим"}`;
+});
+
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  tab = b.dataset.tab; selected.clear(); load();
+});
+
+$("#filters").onsubmit = e => { e.preventDefault(); load(); };
+
+function params() {
+  const p = new URLSearchParams();
+  new FormData($("#filters")).forEach((v, k) => { if (v) p.set(k, v); });
+  return p;
+}
+
+async function load() {
+  const p = params();
+  $("#compareBar").style.display = tab === "contracts" ? "block" : "none";
+  if (tab === "analytics") return renderAnalytics(await (await fetch("/api/analytics?" + p)).json());
+  p.set("limit", 50);
+  const rows = await (await fetch(`/api/${tab}?` + p)).json();
+  if (!rows.length) return $("#results").innerHTML = "<p>Ничего не найдено.</p>";
+  if (tab === "tenders") {
+    $("#results").innerHTML = `<table><tr><th>№</th><th>Наименование</th><th>Заказчик</th><th>Регион</th><th>Статус</th><th class="num">Сумма</th></tr>` +
+      rows.map(t => `<tr><td>${esc(t.number)}<br><small>${esc(t.publish_date)}</small></td><td>${esc(t.title)}<br><span class="pill">${esc(t.method)}</span></td><td>${esc(t.customer_name)}</td><td>${esc(t.region)}</td><td>${esc(t.status)}</td><td class="num">${fmt(t.amount)}</td></tr>`).join("") + "</table>";
+  } else {
+    $("#results").innerHTML = `<table><tr><th></th><th>№</th><th>Предмет</th><th>Поставщик</th><th>Заказчик</th><th class="num">Сумма</th></tr>` +
+      rows.map(c => `<tr><td><input type="checkbox" data-id="${c.id}"></td><td>${esc(c.number)}<br><small>${esc(c.sign_date)}</small></td><td>${esc(c.title)}</td><td>${esc(c.supplier_name)}</td><td>${esc(c.customer_name)}</td><td class="num">${fmt(c.amount)}</td></tr>`).join("") + "</table>";
+    document.querySelectorAll("input[data-id]").forEach(cb => cb.onchange = () => cb.checked ? selected.add(cb.dataset.id) : selected.delete(cb.dataset.id));
+  }
+}
+
+$("#compareBtn").onclick = async () => {
+  if (selected.size < 2) return alertBox("Выберите минимум 2 договора");
+  const d = await (await fetch("/api/compare?ids=" + [...selected].join(","))).json();
+  $("#results").innerHTML = `<h2>Сравнение договоров</h2><ul>${d.insights.map(i => `<li>${esc(i)}</li>`).join("")}</ul>
+    <table><tr><th>№</th><th>Поставщик</th><th class="num">План</th><th class="num">Договор</th><th class="num">Экономия</th><th>Флаги</th></tr>` +
+    d.items.map(r => `<tr><td>${esc(r.number)}</td><td>${esc(r.supplier_name)}</td><td class="num">${fmt(r.planned_amount)}</td><td class="num">${fmt(r.amount)}</td><td class="num">${r.savings_pct ?? "—"}%</td><td class="flag">${r.risk_flags.map(esc).join("<br>")}</td></tr>`).join("") + "</table>";
+};
+
+function alertBox(t) { $("#results").insertAdjacentHTML("afterbegin", `<p class="flag">${esc(t)}</p>`); }
+
+function renderAnalytics(d) {
+  const t = d.tenders, c = d.contracts;
+  const group = (title, rows) => `<h2>${title}</h2><table>${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${r.count}</td><td class="num">${fmt(r.amount)}</td></tr>`).join("")}</table><br>`;
+  $("#results").innerHTML = `<div class="kpis">
+      <div class="kpi"><small>Тендеров</small><b>${t.count}</b></div>
+      <div class="kpi"><small>Сумма тендеров</small><b>${fmt(t.total_amount)}</b></div>
+      <div class="kpi"><small>Договоров</small><b>${c.count}</b></div>
+      <div class="kpi"><small>Экономия</small><b>${c.savings_pct}%</b></div></div>` +
+    group("По категориям", t.by_category) + group("По регионам", t.by_region) + group("Топ поставщиков", c.top_suppliers) +
+    `<p><small>Индекс концентрации поставщиков (HHI): ${c.supplier_hhi} · Доля закупок из одного источника: ${c.single_source_share_pct}%</small></p>`;
+}
+
+// ---- chat ----
+const history = [];
+function say(text, who, trace) {
+  const el = document.createElement("div");
+  el.className = "msg " + who; el.textContent = text;
+  if (trace && trace.length) el.insertAdjacentHTML("beforeend", `<div class="trace">инструменты: ${trace.map(t => esc(t.tool)).join(", ")}</div>`);
+  $("#log").appendChild(el); $("#log").scrollTop = 1e9;
+}
+async function ask(m) {
+  say(m, "me");
+  const wait = document.createElement("div"); wait.className = "msg bot"; wait.textContent = "Анализирую…"; $("#log").appendChild(wait);
+  try {
+    const r = await (await fetch("/api/agent/chat", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ message:m, history }) })).json();
+    wait.remove(); say(r.answer, "bot", r.trace);
+    history.push({ role:"user", content:m }, { role:"assistant", content:r.answer });
+  } catch (e) { wait.textContent = "Ошибка: " + e.message; }
+}
+$("#ask").onsubmit = e => { e.preventDefault(); const i = $("#ask input"); if (i.value.trim()) { ask(i.value.trim()); i.value = ""; } };
+document.querySelectorAll(".hints button").forEach(b => b.onclick = () => ask(b.textContent));
+
+load();
+</script>
+</body>
+</html>

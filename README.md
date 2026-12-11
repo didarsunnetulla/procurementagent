@@ -1,1 +1,167 @@
-# procurementagent
+# Procurement Agent — AI
+
+**ИИ-платформа для поиска, анализа и сравнения государственных закупок Республики Казахстан.**
+
+> Данные о госзакупках сложны и объёмны: вручную трудно найти подходящие тендеры и разобраться в договорах. Procurement Agent позволяет бизнесу, исследователям и гражданам задавать вопросы на естественном языке и получать ответы на основе открытых данных портала [goszakup.gov.kz](https://goszakup.gov.kz).
+
+🇬🇧 *Procurement Agent is an AI-powered platform to search, analyze and compare public procurement contracts in Kazakhstan. See [English summary](#english) below.*
+
+---
+
+## Возможности
+
+| Функция | Описание |
+|---|---|
+| 🔍 **Поиск тендеров** | По ключевым словам, региону, категории (товары / работы / услуги), способу закупки, сумме, датам, БИН заказчика |
+| 📄 **Договоры** | Поиск заключённых договоров, карточка договора, поставщик и заказчик |
+| ⚖️ **Сравнение** | Сравнение нескольких договоров: суммы, экономия от плановой цены, разброс цен |
+| 📊 **Аналитика** | Разбивка по регионам и категориям, топ заказчиков и поставщиков, экономия бюджета, индекс концентрации рынка (HHI), доля закупок из одного источника |
+| 🚩 **Риск-флаги** | Прозрачные индикаторы для проверки: закупка из одного источника, отсутствие экономии, расторжение договора |
+| 🤖 **ИИ-агент** | Чат на русском, казахском или английском. Агент сам выбирает нужные инструменты (поиск, аналитику, сравнение) и объясняет результат |
+
+## Как это работает
+
+```
+Пользователь ──► Веб-интерфейс / REST API (FastAPI)
+                        │
+                        ▼
+                 ИИ-агент (Claude, tool use)
+                        │  вызывает инструменты
+     ┌──────────────────┼───────────────────┐
+     ▼                  ▼                   ▼
+ search_tenders   analytics_summary   compare_contracts ...
+     │                  │                   │
+     └──────────► Слой данных (DataSource) ◄┘
+                   │                    │
+           MockSource (демо)    GoszakupSource
+                                (ows.goszakup.gov.kz/v3/graphql)
+```
+
+Подробнее — в [docs/architecture.md](docs/architecture.md).
+
+## Быстрый старт
+
+Нужен Python 3.11 или новее.
+
+```bash
+git clone https://github.com/<ваш-аккаунт>/procurement-agent.git
+cd procurement-agent
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload
+```
+
+Откройте http://localhost:8000. Документация API: http://localhost:8000/docs
+
+По умолчанию приложение работает на **демо-данных** (`data/sample_data.json`): 120 тендеров и 50 договоров. Все организации и БИН в них вымышленные. Ключи для запуска не нужны.
+
+### Подключение ИИ
+
+Добавьте в `.env` ключ Anthropic API:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+LLM_MODEL=claude-sonnet-5-5
+```
+
+Без ключа агент работает в базовом режиме: распознаёт регион, категорию и сумму по простым правилам.
+
+### Подключение реальных данных goszakup.gov.kz
+
+1. Получите токен доступа к Унифицированным сервисам (OWS) портала госзакупок. Порядок получения указан на портале goszakup.gov.kz.
+2. В `.env`:
+   ```
+   DATA_SOURCE=goszakup
+   GOSZAKUP_TOKEN=ваш_токен
+   ```
+3. Сверьте названия полей в `app/goszakup/queries.py` с актуальной схемой на https://ows.goszakup.gov.kz/help. При изменениях API правки нужны только в `queries.py` и `client.py`.
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+## REST API
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/tenders?q=&region=&category=&min_amount=&date_from=` | Поиск тендеров |
+| GET | `/api/tenders/{id}` | Карточка тендера |
+| GET | `/api/contracts?q=&supplier_bin=&customer_bin=` | Поиск договоров |
+| GET | `/api/contracts/{id}` | Карточка договора и риск-флаги |
+| GET | `/api/compare?ids=5004,5010` | Сравнение договоров |
+| GET | `/api/analytics?region=&category=` | Сводная аналитика |
+| POST | `/api/agent/chat` | Чат с ИИ-агентом `{"message": "...", "history": []}` |
+
+Пример:
+
+```bash
+curl -X POST localhost:8000/api/agent/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Какие договоры на ремонт дорог больше 100 млн? Кто основные поставщики?"}'
+```
+
+## Структура проекта
+
+```
+procurement-agent/
+├── app/
+│   ├── main.py              # FastAPI: REST API и раздача веб-интерфейса
+│   ├── config.py            # настройки из .env
+│   ├── models.py            # единые модели Tender / Contract
+│   ├── goszakup/
+│   │   ├── base.py          # интерфейс источника данных
+│   │   ├── client.py        # клиент OWS API goszakup.gov.kz (GraphQL)
+│   │   ├── queries.py       # GraphQL-запросы
+│   │   └── mock.py          # демо-источник
+│   ├── services/
+│   │   ├── analytics.py     # сводки, HHI, экономия, риск-флаги
+│   │   └── compare.py       # сравнение договоров
+│   └── agent/
+│       ├── agent.py         # цикл ИИ-агента и базовый режим
+│       └── tools.py         # инструменты агента
+├── web/index.html           # веб-интерфейс
+├── data/sample_data.json    # демо-данные (вымышленные)
+├── scripts/generate_sample_data.py
+├── tests/
+└── docs/architecture.md
+```
+
+## Тесты
+
+```bash
+pytest -q
+```
+
+## Дорожная карта
+
+- [ ] Кэширование и локальная база (PostgreSQL) для быстрых запросов по истории
+- [ ] Семантический поиск по описаниям лотов (эмбеддинги)
+- [ ] Планы закупок и реестр недобросовестных поставщиков
+- [ ] Уведомления о новых тендерах по подписке (Telegram, email)
+- [ ] Интерфейс на казахском языке
+- [ ] Интеграция с другими площадками (zakup.sk.kz, fms.ecc.kz)
+
+## Ограничения
+
+- Риск-флаги — это повод для проверки, а не вывод о нарушении.
+- Ответы ИИ нужно сверять с первоисточником на goszakup.gov.kz.
+
+## Лицензия
+
+MIT. См. [LICENSE](LICENSE).
+
+---
+
+<a name="english"></a>
+## English summary
+
+Government procurement data is complex and hard to analyze manually. **Procurement Agent** lets businesses, researchers and citizens search tenders, inspect and compare contracts, and get analytics (regional and category breakdowns, top suppliers, budget savings, market concentration, transparent risk flags) through a web UI, a REST API and an AI agent that uses tools over the data.
+
+- Runs out of the box on a fictional demo dataset. No keys are needed.
+- Set `ANTHROPIC_API_KEY` to enable the Claude-powered agent.
+- Set `DATA_SOURCE=goszakup` and `GOSZAKUP_TOKEN` to use live data from the goszakup.gov.kz OWS API.
+
+Quick start: `pip install -r requirements.txt && uvicorn app.main:app --reload`, then open http://localhost:8000.
