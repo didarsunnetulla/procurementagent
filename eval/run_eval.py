@@ -1,0 +1,179 @@
+"""Evaluation of the AI agent on a fixed test set (eval/cases.json).
+
+Runs on the demo dataset, so the ground truth is computed exactly from
+data/sample_data.json. For every case we measure:
+
+  tool      - the agent called the expected tool
+  args      - the key filters passed to that tool are correct
+  answer    - the answer contains the facts from the ground truth
+              (search: at least min(3, N) correct record numbers;
+               analytics: the requested figures; compare: all contracts)
+  faithful  - the answer mentions no record numbers outside the ground truth
+              (i.e. no hallucinated tenders/contracts)
+
+A case passes when tool, answer and faithful are all true.
+
+Usage:
+  python eval/run_eval.py --mode fallback      # rule-based baseline, no key needed
+  python eval/run_eval.py --mode llm           # Claude agent, needs ANTHROPIC_API_KEY
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ["DATA_SOURCE"] = "mock"
+
+from app.agent import agent as agent_mod  # noqa: E402
+from app.goszakup.mock import MockSource  # noqa: E402
+from app.models import ChatRequest, SearchFilters  # noqa: E402
+from app.services.analytics import contracts_summary, tenders_summary  # noqa: E402
+
+SRC = MockSource()
+ID_RE = re.compile(r"DEMO-(?:C-\d{5}|\d{4}-\d{5}-1)")
+
+
+def norm(text: str) -> str:
+    return text.replace(" ", " ").replace(" ", " ")
+
+
+def numbers_in(text: str) -> set[str]:
+    """All numbers in text with thousand separators removed, e.g. '1 234' -> '1234'."""
+    t = re.sub(r"(?<=\d)[ ,](?=\d{3}\b)", "", norm(text))
+    return set(re.findall(r"\d+(?:[.,]\d+)?", t))
+
+
+def ground_truth(case: dict) -> dict:
+    g = case["gold"]
+    if case["type"] == "compare":
+        items = [SRC.get_contract(i) for i in g["contract_ids"]]
+        return {"ids": {c.number for c in items}}
+    f = SearchFilters(**{**g, "limit": 10_000})
+    if case["type"] == "search":
+        rows = SRC.search_tenders(f) if case["tool"] == "search_tenders" else SRC.search_contracts(f)
+        return {"ids": {r.number for r in rows}}
+    t = tenders_summary(SRC.search_tenders(f))
+    c = contracts_summary(SRC.search_contracts(f))
+    top = c["top_suppliers"][0]["name"] if c["top_suppliers"] else ""
+    return {
+        "ids": set(),
+        "top_supplier": re.sub(r"^(ТОО|ИП)\s*«|\s*\(демо\)»?$|»$", "", top).strip(),
+        "contracts_count": str(c["count"]),
+        "tenders_count": str(t["count"]),
+        "savings_pct": round(c["savings_pct"], 1),
+    }
+
+
+def check_args(expected: dict, called: dict | None) -> bool:
+    if called is None:
+        return False
+    for k, v in expected.items():
+        got = called.get(k)
+        if got is None:
+            return False
+        if k in ("min_amount", "max_amount"):
+            if abs(float(got) - v) > v * 0.01:
+                return False
+        elif k == "contract_ids":
+            if {int(x) for x in got} != set(v):
+                return False
+        elif str(v).lower()[:6] not in str(got).lower():
+            return False
+    return True
+
+
+def check_answer(case: dict, gt: dict, answer: str) -> tuple[bool, bool, str]:
+    mentioned = set(ID_RE.findall(answer))
+    faithful = mentioned <= gt["ids"] if case["type"] != "analytics" else True
+    if case["type"] == "compare":
+        return gt["ids"] <= mentioned, faithful, f"mentioned {len(mentioned & gt['ids'])}/{len(gt['ids'])}"
+    if case["type"] == "search":
+        need = min(3, len(gt["ids"]))
+        hit = len(mentioned & gt["ids"])
+        if need == 0:
+            ok = not mentioned
+        else:
+            ok = hit >= need
+        return ok, faithful, f"correct ids {hit}, gold {len(gt['ids'])}, wrong {len(mentioned - gt['ids'])}"
+    nums = numbers_in(answer)
+    oks, notes = [], []
+    for fact in case["facts"]:
+        if fact == "top_supplier":
+            ok = gt["top_supplier"].lower() in answer.lower()
+        elif fact == "savings_pct":
+            p = gt["savings_pct"]
+            ok = any(abs(float(n.replace(",", ".")) - p) <= 0.15 for n in nums if re.match(r"^\d+([.,]\d+)?$", n))
+        else:
+            ok = gt[fact] in nums
+        oks.append(ok)
+        notes.append(f"{fact}={'ok' if ok else 'miss'}")
+    return all(oks), True, ", ".join(notes)
+
+
+def run(mode: str, out_dir: Path) -> dict:
+    cases = json.loads((ROOT / "eval" / "cases.json").read_text(encoding="utf-8"))
+    if mode == "fallback":
+        ask = lambda q: agent_mod._fallback(q)  # noqa: E731
+    else:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            sys.exit("ANTHROPIC_API_KEY is not set")
+        ask = lambda q: agent_mod.chat(ChatRequest(message=q))  # noqa: E731
+
+    rows = []
+    for case in cases:
+        gt = ground_truth(case)
+        t0 = time.time()
+        try:
+            res = ask(case["question"])
+        except Exception as e:  # keep evaluating other cases
+            res = {"answer": f"ERROR: {e}", "trace": []}
+        dt = time.time() - t0
+        tools = [s["tool"] for s in res.get("trace", [])]
+        called = next((s["input"] for s in res.get("trace", []) if s["tool"] == case["tool"]), None)
+        tool_ok = case["tool"] in tools
+        args_ok = check_args(case["check_args"], called) if tool_ok else False
+        ans_ok, faithful, note = check_answer(case, gt, norm(res["answer"]))
+        rows.append({
+            "id": case["id"], "lang": case["lang"], "type": case["type"], "question": case["question"],
+            "tool": tool_ok, "args": args_ok, "answer": ans_ok, "faithful": faithful,
+            "pass": tool_ok and ans_ok and faithful, "note": note, "tools_called": tools,
+            "seconds": round(dt, 2), "response": res["answer"],
+        })
+
+    def rate(key, subset=None):
+        sel = [r for r in rows if subset is None or subset(r)]
+        return round(100 * sum(r[key] for r in sel) / len(sel), 1) if sel else None
+
+    summary = {
+        "mode": mode, "cases": len(rows),
+        "pass_rate": rate("pass"), "tool_acc": rate("tool"), "args_acc": rate("args"),
+        "answer_acc": rate("answer"), "faithfulness": rate("faithful"),
+        "by_type": {t: rate("pass", lambda r, t=t: r["type"] == t) for t in ("search", "analytics", "compare")},
+        "by_lang": {lang: rate("pass", lambda r, lang=lang: r["lang"] == lang) for lang in ("ru", "en", "kk")},
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{mode}.json").write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=1),
+                                         encoding="utf-8")
+    md = [f"# Evaluation results: `{mode}`", "",
+          f"Cases: {summary['cases']} · **Pass rate: {summary['pass_rate']}%** · tool {summary['tool_acc']}% · "
+          f"args {summary['args_acc']}% · answer {summary['answer_acc']}% · faithfulness {summary['faithfulness']}%", "",
+          f"By type: {summary['by_type']}  ", f"By language: {summary['by_lang']}", "",
+          "| id | lang | question | tool | args | answer | faithful | note |", "|---|---|---|---|---|---|---|---|"]
+    mark = lambda b: "✅" if b else "❌"  # noqa: E731
+    for r in rows:
+        md.append(f"| {r['id']} | {r['lang']} | {r['question']} | {mark(r['tool'])} | {mark(r['args'])} | "
+                  f"{mark(r['answer'])} | {mark(r['faithful'])} | {r['note']} |")
+    (out_dir / f"{mode}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    return summary
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--mode", choices=["fallback", "llm"], default="fallback")
+    a = p.parse_args()
+    print(json.dumps(run(a.mode, ROOT / "eval" / "results"), ensure_ascii=False, indent=1))
