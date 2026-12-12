@@ -21,9 +21,33 @@ def test_search_tenders_filters():
     assert rows and all(t["category"] == "Работы" for t in rows)
 
 
+def test_search_result_limits():
+    tenders = client.get("/api/tenders", params={"limit": 2}).json()
+    contracts = client.get("/api/contracts", params={"limit": 2}).json()
+    assert len(tenders) == 2
+    assert len(contracts) == 2
+
+
+def test_search_rejects_invalid_inputs():
+    assert client.get("/api/tenders", params={"limit": 201}).status_code == 422
+    assert client.get("/api/contracts", params={"min_amount": "not-a-number"}).status_code == 422
+
+
 def test_search_by_amount():
     rows = client.get("/api/contracts", params={"min_amount": 100_000_000}).json()
     assert all(c["amount"] >= 100_000_000 for c in rows)
+
+
+def test_tender_details_and_not_found():
+    rows = client.get("/api/tenders", params={"limit": 1}).json()
+    detail = client.get(f"/api/tenders/{rows[0]['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == rows[0]["id"]
+    assert client.get("/api/tenders/1").status_code == 404
+
+
+def test_tender_details_reject_invalid_id():
+    assert client.get("/api/tenders/not-an-integer").status_code == 422
 
 
 def test_contract_details_and_compare():
