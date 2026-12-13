@@ -58,6 +58,8 @@ def test_gemini_loop_calls_tool_then_answers():
 def test_provider_selection(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
     get_settings.cache_clear()
     assert agent.chat(ChatRequest(message="тендеры в Астане"))["mode"] == "fallback"
 

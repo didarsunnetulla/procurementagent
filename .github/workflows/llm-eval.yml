@@ -1,5 +1,6 @@
 # Manual run of the AI agent evaluation on GitHub.
 # Needs a repository secret (Settings → Secrets and variables → Actions):
+#   GROQ_API_KEY      — Groq key, free tier (starts with "gsk_"), or
 #   GEMINI_API_KEY    — Google AI Studio key (starts with "AQ." or "AIza"), or
 #   ANTHROPIC_API_KEY — Anthropic key (starts with "sk-ant-")
 # Start: Actions → "LLM evaluation" → Run workflow.
@@ -8,6 +9,10 @@ name: LLM evaluation
 on:
   workflow_dispatch:
     inputs:
+      groq_model:
+        description: "Groq model (if GROQ_API_KEY is used)"
+        default: "openai/gpt-oss-120b"
+        required: false
       gemini_model:
         description: "Gemini model (if GEMINI_API_KEY is used)"
         default: "gemini-flash-latest"
@@ -27,13 +32,16 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Run evaluation (llm)
         env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENAI_MODEL: ${{ inputs.groq_model }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_MODEL: ${{ inputs.gemini_model }}
         run: |
-          if [ -z "$GEMINI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Add the secret GEMINI_API_KEY or ANTHROPIC_API_KEY"; exit 1
+          if [ -z "$GROQ_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the secret GROQ_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY"; exit 1
           fi
+          set -o pipefail
           python eval/run_eval.py --mode llm | tee eval/results/llm_summary.txt
       - name: Show results
         if: always()

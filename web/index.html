@@ -90,7 +90,7 @@ let tab = "tenders"; const selected = new Set();
 REGIONS.forEach(r => $("select[name=region]").insertAdjacentHTML("beforeend", `<option>${r}</option>`));
 
 fetch("/api/health").then(r => r.json()).then(h => {
-  $("#status").textContent = `Данные: ${h.data_source === "mock" ? "демо" : "goszakup.gov.kz"} · ИИ: ${h.llm === "gemini" ? "Gemini" : h.llm === "anthropic" ? "Claude" : "базовый режим"}`;
+  $("#status").textContent = `Данные: ${h.data_source === "mock" ? "демо" : "goszakup.gov.kz"} · ИИ: ${h.llm === "openai" ? "LLM (Groq)" : h.llm === "gemini" ? "Gemini" : h.llm === "anthropic" ? "Claude" : "базовый режим"}`;
 });
 
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {

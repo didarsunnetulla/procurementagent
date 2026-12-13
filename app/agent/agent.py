@@ -38,12 +38,67 @@ def chat(req: ChatRequest) -> dict:
     s = get_settings()
     provider = s.llm_provider
     if provider == "auto":
-        provider = "gemini" if s.gemini_api_key else "anthropic" if s.anthropic_api_key else "fallback"
+        provider = ("openai" if s.openai_api_key else "gemini" if s.gemini_api_key
+                    else "anthropic" if s.anthropic_api_key else "fallback")
+    if provider == "openai" and s.openai_api_key:
+        return _chat_openai(req)
     if provider == "gemini" and s.gemini_api_key:
         return _chat_gemini(req)
     if provider == "anthropic" and s.anthropic_api_key:
         return _chat_anthropic(req)
     return _fallback(req.message)
+
+
+# ---------------------------------------------------------------------------
+# OpenAI-compatible APIs: Groq (default, free tier), OpenRouter, OpenAI, ...
+# ---------------------------------------------------------------------------
+def _openai_call(client, **kw):
+    import openai
+
+    for attempt in range(5):
+        try:
+            return client.chat.completions.create(**kw)
+        except (openai.RateLimitError, openai.InternalServerError, openai.APIConnectionError):
+            if attempt == 4:
+                raise
+            time.sleep(15 * (attempt + 1))
+
+
+def _chat_openai(req: ChatRequest, client=None) -> dict:
+    s = get_settings()
+    if client is None:
+        import openai
+        client = openai.OpenAI(api_key=s.openai_api_key, base_url=s.openai_base_url)
+    tools = [{"type": "function",
+              "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
+             for t in TOOL_SPECS]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages += [{"role": m.role, "content": m.content} for m in req.history]
+    messages.append({"role": "user", "content": req.message})
+    trace = []
+
+    for _ in range(s.agent_max_steps):
+        resp = _openai_call(client, model=s.openai_model, messages=messages, tools=tools, temperature=0)
+        msg = resp.choices[0].message
+        if not msg.tool_calls:
+            return {"answer": msg.content or "", "trace": trace, "mode": "llm", "provider": "openai"}
+        # rebuild the assistant turn by hand: some providers reject extra fields (e.g. "reasoning")
+        messages.append({"role": "assistant", "content": msg.content or "",
+                         "tool_calls": [{"id": tc.id, "type": "function",
+                                         "function": {"name": tc.function.name,
+                                                      "arguments": tc.function.arguments}}
+                                        for tc in msg.tool_calls]})
+        for tc in msg.tool_calls:
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            out = run_tool(tc.function.name, args)
+            trace.append({"tool": tc.function.name, "input": args})
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": _dump(out)})
+
+    return {"answer": "Не удалось завершить анализ за отведённое число шагов. Уточните запрос.",
+            "trace": trace, "mode": "llm", "provider": "openai"}
 
 
 # ---------------------------------------------------------------------------
