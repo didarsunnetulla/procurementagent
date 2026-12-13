@@ -1,10 +1,14 @@
 """Procurement Agent: an LLM with tool use over procurement data.
 
-With ANTHROPIC_API_KEY set, Claude decides which tools to call and writes the
-answer. Without a key, a small rule-based fallback keeps the demo working.
+Two LLM providers are supported (see LLM_PROVIDER in .env.example):
+  * gemini    — Google Gemini via the google-genai SDK (GEMINI_API_KEY)
+  * anthropic — Claude via the anthropic SDK (ANTHROPIC_API_KEY)
+The LLM decides which tools to call; the tools do the counting; the LLM writes
+the answer. Without any key, a small rule-based fallback keeps the demo working.
 """
 import json
 import re
+import time
 
 from app.agent.tools import TOOL_SPECS, run_tool
 from app.config import get_settings
@@ -19,14 +23,88 @@ SYSTEM_PROMPT = """Ты — Procurement Agent, ИИ-аналитик госуд�
 - Отвечай на языке пользователя (русский, казахский или английский).
 - Риск-флаги — это повод для проверки, а не обвинение. Формулируй нейтрально.
 - Если данных недостаточно, скажи об этом и предложи, как уточнить запрос.
-- Ответ: короткий вывод, затем таблица или список ключевых записей (номер, заказчик, сумма, дата)."""
+- Ответ: короткий вывод, затем таблица или список ключевых записей (номер, заказчик, сумма, дата).
+- Номера тендеров и договоров приводи точно так, как они пришли из инструментов.
+- Чтобы сравнить договоры, названные по номеру, сначала найди их id через search_contracts (query = номер),
+  затем вызови compare_contracts.
+- Данные в базе на русском: если вопрос на другом языке, переводи ключевые слова поиска на русский."""
+
+
+def _dump(out) -> str:
+    return json.dumps(out, ensure_ascii=False, default=str)[:30_000]
 
 
 def chat(req: ChatRequest) -> dict:
-    settings = get_settings()
-    if not settings.anthropic_api_key:
-        return _fallback(req.message)
+    s = get_settings()
+    provider = s.llm_provider
+    if provider == "auto":
+        provider = "gemini" if s.gemini_api_key else "anthropic" if s.anthropic_api_key else "fallback"
+    if provider == "gemini" and s.gemini_api_key:
+        return _chat_gemini(req)
+    if provider == "anthropic" and s.anthropic_api_key:
+        return _chat_anthropic(req)
+    return _fallback(req.message)
 
+
+# ---------------------------------------------------------------------------
+# Google Gemini
+# ---------------------------------------------------------------------------
+def _gemini_call(client, **kw):
+    """generate_content with a simple back-off on rate limits (free tier)."""
+    from google.genai import errors
+
+    for attempt in range(5):
+        try:
+            return client.models.generate_content(**kw)
+        except errors.APIError as e:
+            if getattr(e, "code", None) in (429, 500, 503) and attempt < 4:
+                time.sleep(15 * (attempt + 1))
+                continue
+            raise
+
+
+def _chat_gemini(req: ChatRequest, client=None) -> dict:
+    from google import genai
+    from google.genai import types
+
+    s = get_settings()
+    client = client or genai.Client(api_key=s.gemini_api_key)
+    tools = [types.Tool(function_declarations=[
+        types.FunctionDeclaration(name=t["name"], description=t["description"],
+                                  parameters_json_schema=t["input_schema"])
+        for t in TOOL_SPECS])]
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_PROMPT, tools=tools, temperature=0,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
+    contents = [types.Content(role="model" if m.role == "assistant" else "user",
+                              parts=[types.Part(text=m.content)]) for m in req.history]
+    contents.append(types.Content(role="user", parts=[types.Part(text=req.message)]))
+    trace = []
+
+    for _ in range(s.agent_max_steps):
+        resp = _gemini_call(client, model=s.gemini_model, contents=contents, config=config)
+        calls = resp.function_calls or []
+        if not calls:
+            return {"answer": resp.text or "", "trace": trace, "mode": "llm", "provider": "gemini"}
+        contents.append(resp.candidates[0].content)
+        parts = []
+        for fc in calls:
+            args = dict(fc.args or {})
+            out = run_tool(fc.name, args)
+            trace.append({"tool": fc.name, "input": args})
+            payload = json.loads(json.dumps(out, ensure_ascii=False, default=str))  # plain JSON types
+            parts.append(types.Part.from_function_response(name=fc.name, id=fc.id, response={"result": payload}))
+        contents.append(types.Content(role="user", parts=parts))
+
+    return {"answer": "Не удалось завершить анализ за отведённое число шагов. Уточните запрос.",
+            "trace": trace, "mode": "llm", "provider": "gemini"}
+
+
+# ---------------------------------------------------------------------------
+# Anthropic Claude
+# ---------------------------------------------------------------------------
+def _chat_anthropic(req: ChatRequest) -> dict:
+    settings = get_settings()
     import anthropic
 
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
@@ -42,19 +120,18 @@ def chat(req: ChatRequest) -> dict:
         messages.append({"role": "assistant", "content": resp.content})
         if resp.stop_reason != "tool_use":
             text = "".join(b.text for b in resp.content if b.type == "text")
-            return {"answer": text, "trace": trace, "mode": "llm"}
+            return {"answer": text, "trace": trace, "mode": "llm", "provider": "anthropic"}
 
         results = []
         for block in resp.content:
             if block.type == "tool_use":
                 out = run_tool(block.name, block.input)
                 trace.append({"tool": block.name, "input": block.input})
-                results.append({"type": "tool_result", "tool_use_id": block.id,
-                                "content": json.dumps(out, ensure_ascii=False, default=str)[:30_000]})
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": _dump(out)})
         messages.append({"role": "user", "content": results})
 
     return {"answer": "Не удалось завершить анализ за отведённое число шагов. Уточните запрос.",
-            "trace": trace, "mode": "llm"}
+            "trace": trace, "mode": "llm", "provider": "anthropic"}
 
 
 # ---------------------------------------------------------------------------

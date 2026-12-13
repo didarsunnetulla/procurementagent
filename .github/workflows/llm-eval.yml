@@ -1,11 +1,17 @@
 # Manual run of the AI agent evaluation on GitHub.
-# Needs the repository secret ANTHROPIC_API_KEY
-# (Settings → Secrets and variables → Actions → New repository secret).
+# Needs a repository secret (Settings → Secrets and variables → Actions):
+#   GEMINI_API_KEY    — Google AI Studio key (starts with "AQ." or "AIza"), or
+#   ANTHROPIC_API_KEY — Anthropic key (starts with "sk-ant-")
 # Start: Actions → "LLM evaluation" → Run workflow.
 name: LLM evaluation
 
 on:
   workflow_dispatch:
+    inputs:
+      gemini_model:
+        description: "Gemini model (if GEMINI_API_KEY is used)"
+        default: "gemini-flash-latest"
+        required: false
 
 permissions:
   contents: write
@@ -21,10 +27,12 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Run evaluation (llm)
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.gemini_model }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Secret ANTHROPIC_API_KEY is not set"; exit 1
+          if [ -z "$GEMINI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the secret GEMINI_API_KEY or ANTHROPIC_API_KEY"; exit 1
           fi
           python eval/run_eval.py --mode llm | tee eval/results/llm_summary.txt
       - name: Show results

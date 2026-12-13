@@ -15,7 +15,7 @@ A case passes when tool, answer and faithful are all true.
 
 Usage:
   python eval/run_eval.py --mode fallback      # rule-based baseline, no key needed
-  python eval/run_eval.py --mode llm           # Claude agent, needs ANTHROPIC_API_KEY
+  python eval/run_eval.py --mode llm           # LLM agent: GEMINI_API_KEY or ANTHROPIC_API_KEY
 """
 import argparse
 import json
@@ -120,9 +120,15 @@ def run(mode: str, out_dir: Path) -> dict:
     if mode == "fallback":
         ask = lambda q: agent_mod._fallback(q)  # noqa: E731
     else:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            sys.exit("ANTHROPIC_API_KEY is not set")
-        ask = lambda q: agent_mod.chat(ChatRequest(message=q))  # noqa: E731
+        from app.config import get_settings
+        st = get_settings()
+        if not (st.gemini_api_key or st.anthropic_api_key):
+            sys.exit("Set GEMINI_API_KEY or ANTHROPIC_API_KEY (env or .env)")
+
+        def ask(q):
+            res = agent_mod.chat(ChatRequest(message=q))
+            time.sleep(float(os.environ.get("EVAL_PAUSE", "4")))  # stay under free-tier rate limits
+            return res
 
     rows = []
     for case in cases:
@@ -138,19 +144,26 @@ def run(mode: str, out_dir: Path) -> dict:
         tool_ok = case["tool"] in tools
         args_ok = check_args(case["check_args"], called) if tool_ok else False
         ans_ok, faithful, note = check_answer(case, gt, norm(res["answer"]))
+        provider = res.get("provider", "fallback")
         rows.append({
             "id": case["id"], "lang": case["lang"], "type": case["type"], "question": case["question"],
             "tool": tool_ok, "args": args_ok, "answer": ans_ok, "faithful": faithful,
             "pass": tool_ok and ans_ok and faithful, "note": note, "tools_called": tools,
-            "seconds": round(dt, 2), "response": res["answer"],
+            "seconds": round(dt, 2), "provider": provider, "response": res["answer"],
         })
 
     def rate(key, subset=None):
         sel = [r for r in rows if subset is None or subset(r)]
         return round(100 * sum(r[key] for r in sel) / len(sel), 1) if sel else None
 
+    providers = sorted({r.get("provider", "fallback") for r in rows})
+    model = ""
+    if mode == "llm":
+        from app.config import get_settings
+        st = get_settings()
+        model = st.gemini_model if "gemini" in providers else st.llm_model
     summary = {
-        "mode": mode, "cases": len(rows),
+        "mode": mode, "provider": ",".join(providers), "model": model, "cases": len(rows),
         "pass_rate": rate("pass"), "tool_acc": rate("tool"), "args_acc": rate("args"),
         "answer_acc": rate("answer"), "faithfulness": rate("faithful"),
         "by_type": {t: rate("pass", lambda r, t=t: r["type"] == t) for t in ("search", "analytics", "compare")},
@@ -160,6 +173,7 @@ def run(mode: str, out_dir: Path) -> dict:
     (out_dir / f"{mode}.json").write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=1),
                                          encoding="utf-8")
     md = [f"# Evaluation results: `{mode}`", "",
+          f"Provider: {summary['provider']} {summary['model']}".rstrip(), "",
           f"Cases: {summary['cases']} · **Pass rate: {summary['pass_rate']}%** · tool {summary['tool_acc']}% · "
           f"args {summary['args_acc']}% · answer {summary['answer_acc']}% · faithfulness {summary['faithfulness']}%", "",
           f"By type: {summary['by_type']}  ", f"By language: {summary['by_lang']}", "",
