@@ -83,7 +83,7 @@ def test_chat_executes_llm_selected_tool_and_returns_final_answer(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=fake_anthropic))
     monkeypatch.setattr(agent_mod, "get_settings", lambda: SimpleNamespace(
-        anthropic_api_key="test-key", llm_model="test-model", agent_max_steps=2,
+        llm_provider="anthropic", anthropic_api_key="test-key", llm_model="test-model", agent_max_steps=2,
     ))
     tool_calls = []
 
@@ -99,6 +99,7 @@ def test_chat_executes_llm_selected_tool_and_returns_final_answer(monkeypatch):
         "answer": "Found one contract.",
         "trace": [{"tool": "search_contracts", "input": {"supplier_bin": "DEMO-BIN"}}],
         "mode": "llm",
+        "provider": "anthropic",
     }
     assert tool_calls == [("search_contracts", {"supplier_bin": "DEMO-BIN"})]
     assert fake_messages.calls[0]["tools"] == tools_mod.TOOL_SPECS
@@ -121,7 +122,7 @@ def test_chat_stops_after_configured_tool_steps(monkeypatch):
         Anthropic=lambda api_key: SimpleNamespace(messages=FakeMessages()),
     ))
     monkeypatch.setattr(agent_mod, "get_settings", lambda: SimpleNamespace(
-        anthropic_api_key="test-key", llm_model="test-model", agent_max_steps=1,
+        llm_provider="anthropic", anthropic_api_key="test-key", llm_model="test-model", agent_max_steps=1,
     ))
     monkeypatch.setattr(agent_mod, "run_tool", lambda name, arguments: {"ok": True})
 
