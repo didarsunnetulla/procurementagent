@@ -1,0 +1,22 @@
+{
+ "mode": "llm",
+ "provider": "openai",
+ "model": "openai/gpt-oss-120b",
+ "cases": 20,
+ "errors": 0,
+ "pass_rate": 60.0,
+ "tool_acc": 100.0,
+ "args_acc": 100.0,
+ "answer_acc": 60.0,
+ "faithfulness": 100.0,
+ "by_type": {
+  "search": 58.3,
+  "analytics": 100.0,
+  "compare": 0.0
+ },
+ "by_lang": {
+  "ru": 53.3,
+  "en": 66.7,
+  "kk": 100.0
+ }
+}
