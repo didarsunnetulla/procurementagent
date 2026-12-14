@@ -4,6 +4,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "eval"))
 
@@ -33,6 +35,55 @@ def test_hallucinated_id_is_caught():
     answer = ", ".join(sorted(gt["ids"])) + ", DEMO-2026-99999-1"
     ok, faithful, _ = run_eval.check_answer(case, gt, answer)
     assert ok and not faithful
+
+
+@pytest.mark.parametrize("hyphen", ["-", "\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"])
+def test_search_answer_accepts_ascii_and_unicode_identifier_hyphens(hyphen):
+    case = CASES["s01"]
+    gt = run_eval.ground_truth(case)
+    answer = ", ".join(sorted(gt["ids"])[:3]).replace("-", hyphen)
+
+    ok, faithful, _ = run_eval.check_answer(case, gt, answer)
+
+    assert ok and faithful
+
+
+def test_incorrect_identifier_remains_unmatched_after_hyphen_normalization():
+    case = {"type": "compare"}
+    gt = {"ids": {"DEMO-C-00001"}}
+
+    ok, faithful, note = run_eval.check_answer(case, gt, "DEMO\u2011C\u201100002")
+
+    assert not ok
+    assert not faithful
+    assert note == "mentioned 0/1"
+
+
+def test_saved_responses_are_rescored_without_calling_the_agent(monkeypatch, tmp_path):
+    case = CASES["s01"]
+    gt = run_eval.ground_truth(case)
+    response = ", ".join(sorted(gt["ids"])[:3]).replace("-", "\u2011")
+    saved = {
+        "summary": {
+            "mode": "llm", "provider": "openai", "model": "test-model", "cases": 1,
+            "errors": 0, "pass_rate": 0, "tool_acc": 100, "args_acc": 100,
+            "answer_acc": 0, "faithfulness": 0, "by_type": {}, "by_lang": {},
+        },
+        "rows": [{
+            "id": "s01", "lang": "ru", "type": "search", "question": case["question"],
+            "tool": True, "args": True, "answer": False, "faithful": False, "pass": False,
+            "note": "old score", "error": False, "provider": "openai", "response": response,
+        }],
+    }
+    (tmp_path / "llm.json").write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(run_eval.agent_mod, "chat", lambda *_: pytest.fail("agent must not be called"))
+
+    summary = run_eval.rescore_saved("llm", tmp_path)
+    rescored = json.loads((tmp_path / "llm.json").read_text(encoding="utf-8"))
+
+    assert summary["pass_rate"] == 100
+    assert rescored["rows"][0]["answer"]
+    assert rescored["rows"][0]["pass"]
 
 
 def test_analytics_numbers_with_separators():
