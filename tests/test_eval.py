@@ -47,3 +47,21 @@ def test_args_check():
     assert run_eval.check_args({"min_amount": 3e8}, {"min_amount": 300_000_000})
     assert not run_eval.check_args({"region": "Астана"}, {"region": "Алматы"})
     assert run_eval.check_args({"contract_ids": [1, 2]}, {"contract_ids": [2, 1]})
+
+
+def test_unicode_dashes_and_spaces_are_normalised():
+    # LLMs print DEMO‑C‑00041 with U+2011 and 1 234 with U+202F
+    case = CASES["c01"]
+    gt = run_eval.ground_truth(case)
+    answer = run_eval.norm("DEMO‑C‑00002 и DEMO–C–00006")
+    ok, faithful, _ = run_eval.check_answer(case, gt, answer)
+    assert ok and faithful
+    assert "1234567" in run_eval.numbers_in(run_eval.norm("1 234 567 ₸"))
+
+
+def test_s02_gold_contains_only_security_tenders():
+    # regression: the stem "охран" also matched "здравоохранения" in customer names
+    gt = run_eval.ground_truth(CASES["s02"])
+    src = run_eval.SRC
+    subjects = {t["subject"] for t in src.tenders if t["number"] in gt["ids"]}
+    assert subjects == {"Услуги охраны"}

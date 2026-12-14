@@ -2,15 +2,15 @@
 
 Provider: fallback
 
-Cases: 20 · **Pass rate: 35.0%** · tool 75.0% · args 50.0% · answer 45.0% · faithfulness 55.0%
+Cases: 20 · **Pass rate: 40.0%** · tool 75.0% · args 50.0% · answer 50.0% · faithfulness 55.0%
 
-By type: {'search': 33.3, 'analytics': 60.0, 'compare': 0.0}  
-By language: {'ru': 46.7, 'en': 0.0, 'kk': 0.0}
+By type: {'search': 41.7, 'analytics': 60.0, 'compare': 0.0}  
+By language: {'ru': 53.3, 'en': 0.0, 'kk': 0.0}
 
 | id | lang | question | tool | args | answer | faithful | note |
 |---|---|---|---|---|---|---|---|
 | s01 | ru | Найди тендеры на ремонт в Алматы | ✅ | ✅ | ✅ | ✅ | correct ids 4, gold 4, wrong 0 |
-| s02 | ru | Покажи тендеры на услуги охраны в Шымкенте | ✅ | ✅ | ❌ | ✅ | correct ids 1, gold 3, wrong 0 |
+| s02 | ru | Покажи тендеры на услуги охраны в Шымкенте | ✅ | ✅ | ✅ | ✅ | correct ids 1, gold 1, wrong 0 |
 | s03 | ru | Какие были закупки офисной мебели? | ✅ | ✅ | ❌ | ❌ | correct ids 1, gold 7, wrong 9 |
 | s04 | ru | Тендеры на компьютерное оборудование | ✅ | ✅ | ✅ | ✅ | correct ids 9, gold 9, wrong 0 |
 | s05 | ru | Тендеры в категории работы дороже 500 млн тенге | ✅ | ❌ | ✅ | ❌ | correct ids 6, gold 23, wrong 4 |

@@ -2,7 +2,7 @@
   {"id": "s01", "lang": "ru", "type": "search", "question": "Найди тендеры на ремонт в Алматы",
    "tool": "search_tenders", "gold": {"query": "ремонт", "region": "Алматы"}, "check_args": {"region": "Алматы"}},
   {"id": "s02", "lang": "ru", "type": "search", "question": "Покажи тендеры на услуги охраны в Шымкенте",
-   "tool": "search_tenders", "gold": {"query": "охран", "region": "Шымкент"}, "check_args": {"region": "Шымкент"}},
+   "tool": "search_tenders", "gold": {"query": "охраны", "region": "Шымкент"}, "check_args": {"region": "Шымкент"}},
   {"id": "s03", "lang": "ru", "type": "search", "question": "Какие были закупки офисной мебели?",
    "tool": "search_tenders", "gold": {"query": "мебел"}, "check_args": {}},
   {"id": "s04", "lang": "ru", "type": "search", "question": "Тендеры на компьютерное оборудование",

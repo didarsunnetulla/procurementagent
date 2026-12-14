@@ -15,6 +15,7 @@ A case passes when tool, answer and faithful are all true.
 
 Usage:
   python eval/run_eval.py --mode fallback      # rule-based baseline, no key needed
+  python eval/run_eval.py --rescore llm        # re-check saved answers (no API calls)
   python eval/run_eval.py --mode llm           # LLM agent: GROQ_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY
 """
 import argparse
@@ -38,8 +39,14 @@ SRC = MockSource()
 ID_RE = re.compile(r"DEMO-(?:C-\d{5}|\d{4}-\d{5}-1)")
 
 
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
+_SPACES = dict.fromkeys(map(ord, "\u00a0\u2007\u202f"), " ")
+
+
 def norm(text: str) -> str:
-    return text.replace(" ", " ").replace(" ", " ")
+    """LLMs often print numbers with non-breaking hyphens/spaces (e.g. DEMO\u2011C\u201100041);
+    map them to plain ASCII so record numbers and amounts can be matched."""
+    return text.translate(_DASHES).translate(_SPACES)
 
 
 def numbers_in(text: str) -> set[str]:
@@ -115,9 +122,20 @@ def check_answer(case: dict, gt: dict, answer: str) -> tuple[bool, bool, str]:
     return all(oks), True, ", ".join(notes)
 
 
-def run(mode: str, out_dir: Path) -> dict:
+def run(mode: str, out_dir: Path, rescore: bool = False) -> dict:
     cases = json.loads((ROOT / "eval" / "cases.json").read_text(encoding="utf-8"))
-    if mode == "fallback":
+    saved = {}
+    if rescore:  # replay answers stored by an earlier run instead of calling the model
+        prev = json.loads((out_dir / f"{mode}.json").read_text(encoding="utf-8"))
+        saved = {r["id"]: r for r in prev["rows"]}
+        prev_summary = prev["summary"]
+    if rescore:
+        def ask(q, _by_q={r["question"]: r for r in saved.values()}):
+            r = _by_q[q]
+            return {"answer": r["response"], "provider": r.get("provider"), "error": r.get("error", False),
+                    "trace": r.get("trace") or [{"tool": t, "input": None} for t in r["tools_called"]],
+                    "_seconds": r.get("seconds", 0)}
+    elif mode == "fallback":
         ask = lambda q: agent_mod._fallback(q)  # noqa: E731
     else:
         from app.config import get_settings
@@ -138,18 +156,22 @@ def run(mode: str, out_dir: Path) -> dict:
             res = ask(case["question"])
         except Exception as e:  # keep evaluating other cases
             res = {"answer": f"ERROR: {e}", "trace": [], "error": True}
-        dt = time.time() - t0
+        dt = res.get("_seconds", time.time() - t0)
         tools = [s["tool"] for s in res.get("trace", [])]
         called = next((s["input"] for s in res.get("trace", []) if s["tool"] == case["tool"]), None)
         tool_ok = case["tool"] in tools
-        args_ok = check_args(case["check_args"], called) if tool_ok else False
+        if rescore and not any(st.get("input") is not None for st in saved[case["id"]].get("trace") or []):
+            # older results stored no tool inputs: keep the args verdict computed at run time
+            args_ok = saved[case["id"]]["args"]
+        else:
+            args_ok = check_args(case["check_args"], called) if tool_ok else False
         ans_ok, faithful, note = check_answer(case, gt, norm(res["answer"]))
         provider = res.get("provider", "fallback")
         rows.append({
             "id": case["id"], "lang": case["lang"], "type": case["type"], "question": case["question"],
             "tool": tool_ok, "args": args_ok, "answer": ans_ok, "faithful": faithful,
             "pass": tool_ok and ans_ok and faithful, "note": note, "tools_called": tools,
-            "seconds": round(dt, 2), "provider": provider, "error": bool(res.get("error")), "response": res["answer"],
+            "seconds": round(dt, 2), "trace": res.get("trace", []), "provider": provider, "error": bool(res.get("error")), "response": res["answer"],
         })
 
     def rate(key, subset=None):
@@ -158,7 +180,9 @@ def run(mode: str, out_dir: Path) -> dict:
 
     providers = sorted({r["provider"] for r in rows if not r["error"]}) or ["(all requests failed)"]
     model = ""
-    if mode == "llm":
+    if rescore:
+        model = prev_summary.get("model", "")
+    elif mode == "llm":
         from app.config import get_settings
         st = get_settings()
         model = {"openai": st.openai_model, "gemini": st.gemini_model, "anthropic": st.llm_model}.get(
@@ -193,8 +217,9 @@ def run(mode: str, out_dir: Path) -> dict:
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=["fallback", "llm"], default="fallback")
+    p.add_argument("--rescore", choices=["fallback", "llm"], help="re-check saved answers of this mode")
     a = p.parse_args()
-    summary = run(a.mode, ROOT / "eval" / "results")
+    summary = run(a.rescore or a.mode, ROOT / "eval" / "results", rescore=bool(a.rescore))
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     if summary["errors"] == summary["cases"]:
         sys.exit("All requests failed with API errors — check the key and the provider (see eval/results/llm.json)")
