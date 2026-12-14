@@ -1,5 +1,7 @@
 # Evaluation results: `fallback`
 
+Provider: fallback
+
 Cases: 20 · **Pass rate: 35.0%** · tool 75.0% · args 50.0% · answer 45.0% · faithfulness 55.0%
 
 By type: {'search': 33.3, 'analytics': 60.0, 'compare': 0.0}  

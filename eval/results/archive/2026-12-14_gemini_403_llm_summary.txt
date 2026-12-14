@@ -1,0 +1,21 @@
+{
+ "mode": "llm",
+ "provider": "fallback",
+ "model": "claude-sonnet-5-5",
+ "cases": 20,
+ "pass_rate": 0.0,
+ "tool_acc": 0.0,
+ "args_acc": 0.0,
+ "answer_acc": 0.0,
+ "faithfulness": 100.0,
+ "by_type": {
+  "search": 0.0,
+  "analytics": 0.0,
+  "compare": 0.0
+ },
+ "by_lang": {
+  "ru": 0.0,
+  "en": 0.0,
+  "kk": 0.0
+ }
+}

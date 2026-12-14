@@ -25,7 +25,7 @@
 Пользователь ──► Веб-интерфейс / REST API (FastAPI)
                         │
                         ▼
-                 ИИ-агент (Claude, tool use)
+         ИИ-агент (Groq / Gemini / Claude, tool use)
                         │  вызывает инструменты
      ┌──────────────────┼───────────────────┐
      ▼                  ▼                   ▼
@@ -58,12 +58,23 @@ uvicorn app.main:app --reload
 
 ### Подключение ИИ
 
-Добавьте в `.env` ключ Anthropic API:
+Агент работает с одной из трёх моделей. Добавьте в `.env` один из ключей:
 
 ```
+# Groq: бесплатно, без карты. Ключ из https://console.groq.com (начинается с "gsk_")
+GROQ_API_KEY=gsk_...
+OPENAI_MODEL=openai/gpt-oss-120b
+
+# Google Gemini: ключ из https://aistudio.google.com (начинается с "AQ." или "AIza")
+GEMINI_API_KEY=AQ....
+GEMINI_MODEL=gemini-flash-latest
+
+# или Anthropic Claude: ключ из https://console.anthropic.com
 ANTHROPIC_API_KEY=sk-ant-...
 LLM_MODEL=claude-sonnet-5-5
 ```
+
+Если задано несколько ключей, порядок такой: Groq, затем Gemini, затем Claude. Выбрать явно можно через `LLM_PROVIDER=openai|gemini|anthropic`. Режим `openai` работает с любым OpenAI-совместимым API (Groq, OpenRouter, OpenAI): адрес задаётся в `OPENAI_BASE_URL`.
 
 Без ключа агент работает в базовом режиме: распознаёт регион, категорию и сумму по простым правилам.
 
@@ -142,13 +153,15 @@ procurement-agent/
 
 ```bash
 python eval/run_eval.py --mode fallback   # базовый режим по правилам (baseline)
-python eval/run_eval.py --mode llm        # ИИ-агент, нужен ANTHROPIC_API_KEY
+python eval/run_eval.py --mode llm        # ИИ-агент, нужен GROQ_API_KEY, GEMINI_API_KEY или ANTHROPIC_API_KEY
 ```
+
+Оценку можно запустить и на GitHub, без установки. Добавьте секрет `GROQ_API_KEY` (или `GEMINI_API_KEY`) в Settings → Secrets and variables → Actions, затем откройте Actions → «LLM evaluation» → Run workflow. Результаты сохранятся в `eval/results/`.
 
 | Режим | Pass rate | Tool | Args | Answer | Faithful | ru | en | kk |
 |---|---|---|---|---|---|---|---|---|
 | Базовый (правила) | 35% | 75% | 50% | 45% | 55% | 46.7% | 0% | 0% |
-| ИИ-агент (Claude) | *запустите `--mode llm`* | | | | | | | |
+| ИИ-агент (Groq, gpt-oss-120b) | *запустите `--mode llm`* | | | | | | | |
 
 Подробные результаты лежат в `eval/results/`.
 
@@ -171,7 +184,9 @@ pytest -q
 ## Используемые компоненты
 
 - [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [Pydantic](https://docs.pydantic.dev), [httpx](https://www.python-httpx.org): веб-сервер и HTTP;
-- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): модель Claude для агента;
+- [OpenAI Python SDK](https://github.com/openai/openai-python): клиент для OpenAI-совместимых API (по умолчанию [Groq](https://groq.com), модель gpt-oss-120b);
+- [Google GenAI SDK](https://github.com/googleapis/python-genai): модель Gemini;
+- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): модель Claude, второй вариант;
 - [pytest](https://pytest.org): тесты;
 - Унифицированные сервисы (OWS API) портала [goszakup.gov.kz](https://goszakup.gov.kz): источник реальных данных.
 
@@ -201,7 +216,7 @@ MIT. См. [LICENSE](LICENSE).
 Government procurement data is complex and hard to analyze manually. **Procurement Agent** lets businesses, researchers and citizens search tenders, inspect and compare contracts, and get analytics (regional and category breakdowns, top suppliers, budget savings, market concentration, transparent risk flags) through a web UI, a REST API and an AI agent that uses tools over the data.
 
 - Runs out of the box on a fictional demo dataset. No keys are needed.
-- Set `ANTHROPIC_API_KEY` to enable the Claude-powered agent.
+- Set `GROQ_API_KEY` (free), `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` to enable the LLM agent.
 - Set `DATA_SOURCE=goszakup` and `GOSZAKUP_TOKEN` to use live data from the goszakup.gov.kz OWS API.
 
 Quick start: `pip install -r requirements.txt && uvicorn app.main:app --reload`, then open http://localhost:8000.

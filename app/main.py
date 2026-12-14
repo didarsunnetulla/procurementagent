@@ -28,7 +28,10 @@ def _filters(**kw) -> SearchFilters:
 @app.get("/api/health")
 def health():
     s = get_settings()
-    return {"status": "ok", "data_source": s.data_source, "llm": bool(s.anthropic_api_key)}
+    llm = ("openai" if s.openai_api_key else "gemini" if s.gemini_api_key
+           else "anthropic" if s.anthropic_api_key else None) \
+        if s.llm_provider == "auto" else (s.llm_provider if s.llm_provider != "fallback" else None)
+    return {"status": "ok", "data_source": s.data_source, "llm": llm}
 
 
 @app.get("/api/tenders")

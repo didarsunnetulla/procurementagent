@@ -3,16 +3,16 @@
 Этот файл читает агент для программирования (Claude и другие агенты), прежде чем менять код в репозитории.
 
 ## Проект
-Procurement Agent — AI: поиск, аналитика и сравнение госзакупок Казахстана. Python 3.11+, FastAPI, одностраничный UI без сборки (`web/index.html`), ИИ-агент на Claude с вызовом инструментов (`app/agent`).
+Procurement Agent — AI: поиск, аналитика и сравнение госзакупок Казахстана. Python 3.11+, FastAPI, одностраничный UI без сборки (`web/index.html`), ИИ-агент (Groq / Gemini / Claude) с вызовом инструментов (`app/agent`).
 
 ## Как запускать
 - Установка: `pip install -r requirements.txt`
 - Сервер: `uvicorn app.main:app --reload` → http://localhost:8000
 - Тесты: `pytest -q` (должны проходить все до коммита)
-- Оценка ИИ: `python eval/run_eval.py --mode fallback` (базовый режим, без ключа) и `--mode llm` (нужен `ANTHROPIC_API_KEY`)
+- Оценка ИИ: `python eval/run_eval.py --mode fallback` (базовый режим, без ключа) и `--mode llm` (нужен `GROQ_API_KEY`, `GEMINI_API_KEY` или `ANTHROPIC_API_KEY`). На GitHub: Actions → «LLM evaluation»
 
 ## Правила
-1. **Никаких секретов в репозитории.** Ключи и токены (`ANTHROPIC_API_KEY`, `GOSZAKUP_TOKEN`) берутся только из переменных окружения или `.env`. `.env` в `.gitignore`. Перед коммитом проверь `git diff --cached` на `sk-ant`, `token`, `password`.
+1. **Никаких секретов в репозитории.** Ключи и токены (`GROQ_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GOSZAKUP_TOKEN`) берутся только из переменных окружения или `.env`. `.env` в `.gitignore`. Перед коммитом проверь `git diff --cached` на `sk-ant`, `gsk_`, `AQ.`, `AIza`, `token`, `password`.
 2. **Демо-данные только вымышленные.** В `data/sample_data.json` нет реальных людей, ИИН и БИН реальных организаций. Новые записи помечай «(демо)». Не собирай персональные данные.
 3. **Агент не выдумывает факты.** Все номера, суммы и БИН в ответе берутся из результатов инструментов. Если меняешь `SYSTEM_PROMPT`, сохрани это правило.
 4. **Риск-флаги нейтральны.** Это повод для проверки, а не обвинение. Не добавляй формулировки вроде «коррупция» или «мошенничество».

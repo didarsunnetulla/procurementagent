@@ -1,0 +1,60 @@
+# Manual run of the AI agent evaluation on GitHub.
+# Needs a repository secret (Settings → Secrets and variables → Actions):
+#   GROQ_API_KEY      — Groq key, free tier (starts with "gsk_"), or
+#   GEMINI_API_KEY    — Google AI Studio key (starts with "AQ." or "AIza"), or
+#   ANTHROPIC_API_KEY — Anthropic key (starts with "sk-ant-")
+# Start: Actions → "LLM evaluation" → Run workflow.
+name: LLM evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      groq_model:
+        description: "Groq model (if GROQ_API_KEY is used)"
+        default: "openai/gpt-oss-120b"
+        required: false
+      gemini_model:
+        description: "Gemini model (if GEMINI_API_KEY is used)"
+        default: "gemini-flash-latest"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run evaluation (llm)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENAI_MODEL: ${{ inputs.groq_model }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.gemini_model }}
+        run: |
+          if [ -z "$GROQ_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the secret GROQ_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY"; exit 1
+          fi
+          set -o pipefail
+          python eval/run_eval.py --mode llm | tee eval/results/llm_summary.txt
+      - name: Show results
+        if: always()
+        run: cat eval/results/llm.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: llm-eval-results
+          path: eval/results/
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add eval/results
+          git commit -m "Eval results: llm mode" || echo "nothing to commit"
+          git push
