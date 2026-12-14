@@ -21,6 +21,16 @@
 *(Платный или бесплатный и почему; что удобно, что мешает; стали бы вы так работать дальше.)*
 
 ## ✍️ Личные разделы
-### Участник 1 — ____
+### Aimen Amanzhol — Software Quality Assurance and AI Evaluation
+
+My main responsibility was software testing, frontend reliability, and AI evaluation. I used GitHub Copilot Agent to generate automated tests, investigate errors, and improve the existing code. I reviewed its changes, ran tests, checked the application manually in the browser, and managed my contributions through a separate Git branch.
+
+The agent was useful, but its code was not always correct. For example, it forgot to import pytest and accidentally removed a required import while fixing provider compatibility tests. These problems were identified through automated testing. This experience showed me why AI-generated code requires human supervision.
+
+One of my most important contributions was investigating the AI evaluation results. The initial GPT-OSS 120B score was 65%. During the investigation, we identified a problem with Unicode hyphens in procurement identifiers. After correcting the evaluation parser and rescoring the same saved responses, the result reached 95%, while the fallback score remained 35%. This was an improvement in evaluation accuracy rather than model performance.
+
+By the end of my testing work, all 48 automated tests passed. I also documented my contributions, experimental results, and limitations in QA_REPORT.md.
+
+If I were to repeat this project, I would start testing earlier, define evaluation criteria more carefully, and consider API rate limits from the beginning. I found GitHub Copilot useful for accelerating development, but I learned that its output should never be accepted without verification.____
 ### Участник 2 — ____
 ### Участник 3 — ____
