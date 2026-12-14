@@ -36,6 +36,10 @@ from app.services.analytics import contracts_summary, tenders_summary  # noqa: E
 
 SRC = MockSource()
 ID_RE = re.compile(r"DEMO-(?:C-\d{5}|\d{4}-\d{5}-1)")
+ID_HYPHENS = str.maketrans({
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
+    "\u2014": "-", "\u2015": "-", "\u2212": "-",
+})
 
 
 def norm(text: str) -> str:
@@ -88,7 +92,7 @@ def check_args(expected: dict, called: dict | None) -> bool:
 
 
 def check_answer(case: dict, gt: dict, answer: str) -> tuple[bool, bool, str]:
-    mentioned = set(ID_RE.findall(answer))
+    mentioned = set(ID_RE.findall(answer.translate(ID_HYPHENS)))
     faithful = mentioned <= gt["ids"] if case["type"] != "analytics" else True
     if case["type"] == "compare":
         return gt["ids"] <= mentioned, faithful, f"mentioned {len(mentioned & gt['ids'])}/{len(gt['ids'])}"
@@ -113,6 +117,61 @@ def check_answer(case: dict, gt: dict, answer: str) -> tuple[bool, bool, str]:
         oks.append(ok)
         notes.append(f"{fact}={'ok' if ok else 'miss'}")
     return all(oks), True, ", ".join(notes)
+
+
+def _rate(rows: list[dict], key: str, subset=None) -> float | None:
+    selected = [row for row in rows if subset is None or subset(row)]
+    return round(100 * sum(row[key] for row in selected) / len(selected), 1) if selected else None
+
+
+def _write_results(mode: str, out_dir: Path, summary: dict, rows: list[dict]) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{mode}.json").write_text(
+        json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8",
+    )
+    md = [f"# Evaluation results: `{mode}`", "",
+          f"Provider: {summary['provider']} {summary['model']}".rstrip(), "",
+          *([f"**⚠ {summary['errors']} of {summary['cases']} requests failed with an API error "
+             f"(see llm.json) — these are not agent mistakes.**", ""] if summary["errors"] else []),
+          f"Cases: {summary['cases']} · **Pass rate: {summary['pass_rate']}%** · tool {summary['tool_acc']}% · "
+          f"args {summary['args_acc']}% · answer {summary['answer_acc']}% · faithfulness {summary['faithfulness']}%", "",
+          f"By type: {summary['by_type']}  ", f"By language: {summary['by_lang']}", "",
+          "| id | lang | question | tool | args | answer | faithful | note |", "|---|---|---|---|---|---|---|---|"]
+    mark = lambda value: "✅" if value else "❌"  # noqa: E731
+    for row in rows:
+        md.append(f"| {row['id']} | {row['lang']} | {row['question']} | {mark(row['tool'])} | {mark(row['args'])} | "
+                  f"{mark(row['answer'])} | {mark(row['faithful'])} | {row['note']} |")
+    (out_dir / f"{mode}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+
+def rescore_saved(mode: str, out_dir: Path) -> dict:
+    """Re-evaluate saved answers without invoking an agent or provider."""
+    result_path = out_dir / f"{mode}.json"
+    saved = json.loads(result_path.read_text(encoding="utf-8"))
+    cases = json.loads((ROOT / "eval" / "cases.json").read_text(encoding="utf-8"))
+    cases_by_id = {case["id"]: case for case in cases}
+    rows = saved["rows"]
+
+    for row in rows:
+        case = cases_by_id[row["id"]]
+        answer_ok, faithful, note = check_answer(case, ground_truth(case), norm(row["response"]))
+        row.update(answer=answer_ok, faithful=faithful, note=note)
+        row["pass"] = row["tool"] and answer_ok and faithful
+
+    summary = saved["summary"]
+    summary.update({
+        "pass_rate": _rate(rows, "pass"),
+        "tool_acc": _rate(rows, "tool"),
+        "args_acc": _rate(rows, "args"),
+        "answer_acc": _rate(rows, "answer"),
+        "faithfulness": _rate(rows, "faithful"),
+        "by_type": {kind: _rate(rows, "pass", lambda row, kind=kind: row["type"] == kind)
+                    for kind in ("search", "analytics", "compare")},
+        "by_lang": {lang: _rate(rows, "pass", lambda row, lang=lang: row["lang"] == lang)
+                    for lang in ("ru", "en", "kk")},
+    })
+    _write_results(mode, out_dir, summary, rows)
+    return summary
 
 
 def run(mode: str, out_dir: Path) -> dict:
@@ -152,10 +211,6 @@ def run(mode: str, out_dir: Path) -> dict:
             "seconds": round(dt, 2), "provider": provider, "error": bool(res.get("error")), "response": res["answer"],
         })
 
-    def rate(key, subset=None):
-        sel = [r for r in rows if subset is None or subset(r)]
-        return round(100 * sum(r[key] for r in sel) / len(sel), 1) if sel else None
-
     providers = sorted({r["provider"] for r in rows if not r["error"]}) or ["(all requests failed)"]
     model = ""
     if mode == "llm":
@@ -166,35 +221,24 @@ def run(mode: str, out_dir: Path) -> dict:
     summary = {
         "mode": mode, "provider": ",".join(providers), "model": model, "cases": len(rows),
         "errors": sum(r["error"] for r in rows),
-        "pass_rate": rate("pass"), "tool_acc": rate("tool"), "args_acc": rate("args"),
-        "answer_acc": rate("answer"), "faithfulness": rate("faithful"),
-        "by_type": {t: rate("pass", lambda r, t=t: r["type"] == t) for t in ("search", "analytics", "compare")},
-        "by_lang": {lang: rate("pass", lambda r, lang=lang: r["lang"] == lang) for lang in ("ru", "en", "kk")},
+        "pass_rate": _rate(rows, "pass"), "tool_acc": _rate(rows, "tool"), "args_acc": _rate(rows, "args"),
+        "answer_acc": _rate(rows, "answer"), "faithfulness": _rate(rows, "faithful"),
+        "by_type": {t: _rate(rows, "pass", lambda r, t=t: r["type"] == t)
+                    for t in ("search", "analytics", "compare")},
+        "by_lang": {lang: _rate(rows, "pass", lambda r, lang=lang: r["lang"] == lang)
+                    for lang in ("ru", "en", "kk")},
     }
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"{mode}.json").write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=1),
-                                         encoding="utf-8")
-    md = [f"# Evaluation results: `{mode}`", "",
-          f"Provider: {summary['provider']} {summary['model']}".rstrip(), "",
-          *([f"**⚠ {summary['errors']} of {summary['cases']} requests failed with an API error "
-             f"(see llm.json) — these are not agent mistakes.**", ""] if summary["errors"] else []),
-          f"Cases: {summary['cases']} · **Pass rate: {summary['pass_rate']}%** · tool {summary['tool_acc']}% · "
-          f"args {summary['args_acc']}% · answer {summary['answer_acc']}% · faithfulness {summary['faithfulness']}%", "",
-          f"By type: {summary['by_type']}  ", f"By language: {summary['by_lang']}", "",
-          "| id | lang | question | tool | args | answer | faithful | note |", "|---|---|---|---|---|---|---|---|"]
-    mark = lambda b: "✅" if b else "❌"  # noqa: E731
-    for r in rows:
-        md.append(f"| {r['id']} | {r['lang']} | {r['question']} | {mark(r['tool'])} | {mark(r['args'])} | "
-                  f"{mark(r['answer'])} | {mark(r['faithful'])} | {r['note']} |")
-    (out_dir / f"{mode}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    _write_results(mode, out_dir, summary, rows)
     return summary
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=["fallback", "llm"], default="fallback")
+    p.add_argument("--rescore-saved", action="store_true", help="rescore saved responses without API requests")
     a = p.parse_args()
-    summary = run(a.mode, ROOT / "eval" / "results")
+    summary = (rescore_saved(a.mode, ROOT / "eval" / "results") if a.rescore_saved
+               else run(a.mode, ROOT / "eval" / "results"))
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     if summary["errors"] == summary["cases"]:
         sys.exit("All requests failed with API errors — check the key and the provider (see eval/results/llm.json)")

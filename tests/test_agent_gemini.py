@@ -1,6 +1,7 @@
 """The Gemini tool-use loop, tested with a fake client that returns real
 google-genai response objects (no network, no key needed)."""
 import os
+from types import SimpleNamespace
 
 os.environ["DATA_SOURCE"] = "mock"
 
@@ -56,17 +57,17 @@ def test_gemini_loop_calls_tool_then_answers():
 
 
 def test_provider_selection(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
-    monkeypatch.setenv("GROQ_API_KEY", "")
-    monkeypatch.setenv("OPENAI_API_KEY", "")
-    get_settings.cache_clear()
+    settings = SimpleNamespace(
+        llm_provider="auto",
+        openai_api_key="",
+        gemini_api_key="",
+        anthropic_api_key="",
+    )
+    monkeypatch.setattr(agent, "get_settings", lambda: settings)
     assert agent.chat(ChatRequest(message="тендеры в Астане"))["mode"] == "fallback"
 
-    monkeypatch.setenv("GEMINI_API_KEY", "AQ.test")
-    get_settings.cache_clear()
+    settings.gemini_api_key = "test-key"
     called = {}
     monkeypatch.setattr(agent, "_chat_gemini", lambda req: called.setdefault("g", True) and {"mode": "llm"})
     agent.chat(ChatRequest(message="x"))
     assert called.get("g")
-    get_settings.cache_clear()
