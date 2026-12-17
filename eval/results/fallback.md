@@ -2,10 +2,10 @@
 
 Provider: fallback
 
-Cases: 20 · **Pass rate: 40.0%** · tool 75.0% · args 50.0% · answer 50.0% · faithfulness 55.0%
+Cases: 23 · **Pass rate: 39.1%** · tool 73.9% · args 47.8% · answer 52.2% · faithfulness 52.2%
 
-By type: {'search': 41.7, 'analytics': 60.0, 'compare': 0.0}  
-By language: {'ru': 53.3, 'en': 0.0, 'kk': 0.0}
+By type: {'search': 41.7, 'analytics': 60.0, 'compare': 0.0, 'risk': 33.3}  
+By language: {'ru': 56.2, 'en': 0.0, 'kk': 0.0}
 
 | id | lang | question | tool | args | answer | faithful | note |
 |---|---|---|---|---|---|---|---|
@@ -29,3 +29,6 @@ By language: {'ru': 53.3, 'en': 0.0, 'kk': 0.0}
 | c01 | ru | Сравни договоры DEMO-C-00002 и DEMO-C-00006 | ❌ | ❌ | ❌ | ❌ | mentioned 0/2 |
 | c02 | en | Compare contracts DEMO-C-00010 and DEMO-C-00011. Which one is cheaper? | ❌ | ❌ | ❌ | ❌ | mentioned 0/2 |
 | c03 | ru | Сравни договоры DEMO-C-00004, DEMO-C-00010 и DEMO-C-00012 по экономии | ❌ | ❌ | ❌ | ✅ | mentioned 0/3 |
+| r01 | ru | Какие договоры на работы были расторгнуты? | ✅ | ✅ | ✅ | ✅ | correct ids 4, gold 4, wrong 0 |
+| r02 | en | Which services contracts were awarded to a single source without competition? | ❌ | ❌ | ❌ | ❌ | correct ids 0, gold 2, wrong 10 |
+| r03 | kk | Тауарлар бойынша бұзылған (расторгнут) шарттарды көрсет | ✅ | ❌ | ✅ | ❌ | correct ids 3, gold 3, wrong 7 |

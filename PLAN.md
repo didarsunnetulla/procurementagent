@@ -6,7 +6,7 @@
 Procurement Agent — AI. Пользователь (предприниматель, исследователь, гражданин) задаёт вопрос о госзакупках Казахстана на естественном языке и получает ответ на данных: список тендеров или договоров, аналитику, сравнение, риск-флаги.
 
 ## ИИ-функция и как мы её измеряем
-- Агент на Claude с вызовом инструментов: `search_tenders`, `search_contracts`, `get_contract`, `compare_contracts`, `analytics_summary`.
+- Агент на Claude с вызовом инструментов: `search_tenders`, `search_contracts`, `get_contract`, `compare_contracts`, `analytics_summary`, `find_risk_flags` (D13).
 - Оценка: 20 вопросов (`eval/cases.json`), эталон из демо-данных. Метрики: pass rate, точность выбора инструмента и параметров, факты в ответе, faithfulness. Сравнение с базовым режимом по правилам.
 - Цель: агент ≥ 80% pass rate и 100% faithfulness при базовом режиме 35%.
 

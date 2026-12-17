@@ -48,13 +48,43 @@ def contracts_summary(contracts: list[Contract]) -> dict:
     }
 
 
+# Simple, explainable red flags. Not an accusation — a prompt for review.
+# code -> (label shown to users, rule)
+RISK_RULES = {
+    "single_source": ("Закупка из одного источника",
+                      lambda c: (c.method or "").startswith("Из одного")),
+    "no_savings": ("Цена договора почти равна плановой (нет экономии)",
+                   lambda c: bool(c.planned_amount) and c.amount >= c.planned_amount * 0.995),
+    "terminated": ("Договор расторгнут", lambda c: c.status == "Расторгнут"),
+}
+
+
+def risk_flag_codes(contract: Contract) -> list[str]:
+    return [code for code, (_, rule) in RISK_RULES.items() if rule(contract)]
+
+
 def risk_flags(contract: Contract) -> list[str]:
-    """Simple, explainable red flags. Not an accusation — a prompt for review."""
-    flags = []
-    if (contract.method or "").startswith("Из одного"):
-        flags.append("Закупка из одного источника")
-    if contract.planned_amount and contract.amount >= contract.planned_amount * 0.995:
-        flags.append("Цена договора почти равна плановой (нет экономии)")
-    if contract.status == "Расторгнут":
-        flags.append("Договор расторгнут")
-    return flags
+    """Human-readable risk flags of a contract (see RISK_RULES)."""
+    return [RISK_RULES[code][0] for code in risk_flag_codes(contract)]
+
+
+def risk_review(contracts: list[Contract], flag: str | None = None, limit: int = 20) -> dict:
+    """Contracts that carry risk flags (optionally only one kind of flag), with counts per flag."""
+    flagged = []
+    for c in contracts:
+        codes = risk_flag_codes(c)
+        if codes and (flag is None or flag in codes):
+            flagged.append((c, codes))
+    flagged.sort(key=lambda x: x[0].amount, reverse=True)
+    return {
+        "checked_contracts": len(contracts),
+        "flagged_count": len(flagged),
+        "by_flag": {code: {"label": label, "count": sum(code in codes for _, codes in flagged)}
+                    for code, (label, _) in RISK_RULES.items()},
+        "note": "Риск-флаг — повод для проверки, а не вывод о нарушении.",
+        "contracts": [{"id": c.id, "number": c.number, "title": c.title, "customer_name": c.customer_name,
+                       "supplier_name": c.supplier_name, "region": c.region, "method": c.method,
+                       "status": c.status, "planned_amount": c.planned_amount, "amount": c.amount,
+                       "risk_flags": [RISK_RULES[k][0] for k in codes]}
+                      for c, codes in flagged[:limit]],
+    }
