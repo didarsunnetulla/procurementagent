@@ -52,3 +52,39 @@ def test_agent_fallback():
 
 def test_not_found():
     assert client.get("/api/contracts/1").status_code == 404
+
+
+def _contracts(limit=200):
+    return client.get("/api/contracts", params={"limit": limit}).json()
+
+
+def test_contract_list_has_risk_flags():
+    rows = _contracts()
+    assert all("risk_flags" in c for c in rows)
+    assert any(c["risk_flags"] for c in rows)
+
+
+def test_contract_card():
+    row = _contracts(1)[0]
+    card = client.get(f"/api/contracts/{row['id']}").json()
+    assert card["number"] == row["number"]
+    assert card["tender"]["id"] == card["tender_id"]
+    if card["planned_amount"]:
+        assert card["savings"] == card["planned_amount"] - card["amount"]
+    # demo data has no page on goszakup.gov.kz
+    assert card["source_url"] is None
+
+
+def test_contract_card_explains_every_flag():
+    for row in _contracts():
+        if not row["risk_flags"]:
+            continue
+        card = client.get(f"/api/contracts/{row['id']}").json()
+        assert [f["title"] for f in card["risk_details"]] == card["risk_flags"]
+        assert all(f["explanation"] for f in card["risk_details"])
+
+
+def test_risk_flags_are_neutral():
+    from app.services.analytics import RISK_RULES
+    text = " ".join(t + " " + e for t, e in RISK_RULES.values()).lower()
+    assert not any(w in text for w in ("коррупц", "мошенн", "нарушител"))
