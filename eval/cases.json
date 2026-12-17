@@ -40,5 +40,12 @@
   {"id": "c02", "lang": "en", "type": "compare", "question": "Compare contracts DEMO-C-00010 and DEMO-C-00011. Which one is cheaper?",
    "tool": "compare_contracts", "gold": {"contract_ids": [5010, 5011]}, "check_args": {"contract_ids": [5010, 5011]}},
   {"id": "c03", "lang": "ru", "type": "compare", "question": "Сравни договоры DEMO-C-00004, DEMO-C-00010 и DEMO-C-00012 по экономии",
-   "tool": "compare_contracts", "gold": {"contract_ids": [5004, 5010, 5012]}, "check_args": {"contract_ids": [5004, 5010, 5012]}}
+   "tool": "compare_contracts", "gold": {"contract_ids": [5004, 5010, 5012]}, "check_args": {"contract_ids": [5004, 5010, 5012]}},
+
+  {"id": "r01", "lang": "ru", "type": "risk", "question": "Какие договоры на работы были расторгнуты?",
+   "tool": "find_risk_flags", "gold": {"category": "Работы", "flag": "terminated"}, "check_args": {"category": "Работы", "flag": "terminated"}},
+  {"id": "r02", "lang": "en", "type": "risk", "question": "Which services contracts were awarded to a single source without competition?",
+   "tool": "find_risk_flags", "gold": {"category": "Услуги", "flag": "single_source"}, "check_args": {"category": "Услуги", "flag": "single_source"}},
+  {"id": "r03", "lang": "kk", "type": "risk", "question": "Тауарлар бойынша бұзылған (расторгнут) шарттарды көрсет",
+   "tool": "find_risk_flags", "gold": {"category": "Товары", "flag": "terminated"}, "check_args": {"category": "Товары", "flag": "terminated"}}
 ]
