@@ -3,7 +3,7 @@ from typing import Any
 
 from app.goszakup import get_source
 from app.models import SearchFilters
-from app.services.analytics import contracts_summary, tenders_summary
+from app.services.analytics import RISK_RULES, contracts_summary, risk_flags, risk_review, tenders_summary
 from app.services.compare import compare_contracts
 
 _FILTER_PROPS = {
@@ -41,6 +41,15 @@ TOOL_SPECS: list[dict[str, Any]] = [
      "description": "Сводная аналитика: суммы, разбивки по регионам/категориям, топ поставщиков, "
                     "экономия, концентрация рынка. Принимает те же фильтры, что и поиск.",
      "input_schema": {"type": "object", "properties": _FILTER_PROPS}},
+    {"name": "find_risk_flags",
+     "description": "Найти договоры с риск-флагами (закупка из одного источника, нет экономии от плановой "
+                    "цены, договор расторгнут) и посчитать их по видам флагов. Принимает те же фильтры, "
+                    "что и поиск, и необязательный flag — вид флага. Флаг — повод для проверки, не нарушение.",
+     "input_schema": {"type": "object",
+                      "properties": {**_FILTER_PROPS,
+                                     "flag": {"type": "string", "enum": list(RISK_RULES),
+                                              "description": "single_source — из одного источника; "
+                                                             "no_savings — нет экономии; terminated — расторгнут"}}}},
 ]
 
 
@@ -56,7 +65,7 @@ def run_tool(name: str, args: dict) -> Any:
         return [c.model_dump() for c in src.search_contracts(_filters(args))]
     if name == "get_contract":
         c = src.get_contract(int(args["contract_id"]))
-        return c.model_dump() if c else {"error": "not found"}
+        return {**c.model_dump(), "risk_flags": risk_flags(c)} if c else {"error": "not found"}
     if name == "compare_contracts":
         items = [src.get_contract(int(i)) for i in args.get("contract_ids", [])]
         return compare_contracts([c for c in items if c])
@@ -65,4 +74,9 @@ def run_tool(name: str, args: dict) -> Any:
         f.limit = 10_000
         return {"tenders": tenders_summary(src.search_tenders(f)),
                 "contracts": contracts_summary(src.search_contracts(f))}
+    if name == "find_risk_flags":
+        f = _filters(args)
+        limit, f.limit = f.limit if "limit" in args else 20, 10_000
+        flag = args.get("flag") if args.get("flag") in RISK_RULES else None
+        return risk_review(src.search_contracts(f), flag=flag, limit=limit)
     return {"error": f"unknown tool {name}"}
