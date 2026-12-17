@@ -42,6 +42,26 @@
   .hints { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
   .hints button { border:1px solid var(--line); background:#fff; border-radius:99px; padding:4px 10px; font-size:12px; cursor:pointer; }
   .flag { color:var(--warn); font-size:12px; }
+  a.open { color:var(--acc); cursor:pointer; white-space:nowrap; text-decoration:underline; text-underline-offset:2px; }
+  .badge { display:inline-block; padding:1px 7px; border-radius:99px; background:#fdf0e6; color:var(--warn); font-size:12px; white-space:nowrap; }
+  dialog#card { border:0; border-radius:12px; padding:0; width:min(720px, 94vw); max-height:90vh; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  dialog#card::backdrop { background:rgba(20,24,28,.45); }
+  #card .head { padding:18px 22px 12px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:flex-start; }
+  #card .head h2 { margin:0; font-size:17px; }
+  #card .head small { color:var(--muted); }
+  #card .close { margin-left:auto; border:0; background:none; font-size:22px; line-height:1; cursor:pointer; color:var(--muted); }
+  #card .body { padding:16px 22px 22px; overflow:auto; }
+  #card dl { display:grid; grid-template-columns:170px 1fr; gap:6px 14px; margin:0 0 16px; font-size:14px; }
+  #card dt { color:var(--muted); }
+  #card dd { margin:0; }
+  #card .kpis { grid-template-columns:repeat(3,1fr); }
+  .flags { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:8px; }
+  .flags li { border-left:3px solid var(--warn); background:#fdf6f0; padding:8px 12px; border-radius:0 6px 6px 0; font-size:14px; }
+  .flags li b { color:var(--warn); display:block; }
+  .flags li span { color:var(--ink); font-size:13px; }
+  .ok { color:var(--acc); font-size:14px; margin:0 0 16px; }
+  .note { color:var(--muted); font-size:12px; }
+  .src { display:inline-block; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -80,6 +100,8 @@
   </aside>
 </main>
 
+<dialog id="card"><div class="head"><div><h2 id="cardTitle"></h2><small id="cardSub"></small></div><button class="close" aria-label="Закрыть" onclick="this.closest('dialog').close()">×</button></div><div class="body" id="cardBody"></div></dialog>
+
 <script>
 const REGIONS = ["Астана","Алматы","Шымкент","Карагандинская обл.","Актюбинская обл.","Атырауская обл.","ВКО","Павлодарская обл.","Костанайская обл.","Мангистауская обл."];
 const $ = s => document.querySelector(s);
@@ -115,10 +137,10 @@ async function load() {
   if (!rows.length) return $("#results").innerHTML = "<p>Ничего не найдено.</p>";
   if (tab === "tenders") {
     $("#results").innerHTML = `<table><tr><th>№</th><th>Наименование</th><th>Заказчик</th><th>Регион</th><th>Статус</th><th class="num">Сумма</th></tr>` +
-      rows.map(t => `<tr><td>${esc(t.number)}<br><small>${esc(t.publish_date)}</small></td><td>${esc(t.title)}<br><span class="pill">${esc(t.method)}</span></td><td>${esc(t.customer_name)}</td><td>${esc(t.region)}</td><td>${esc(t.status)}</td><td class="num">${fmt(t.amount)}</td></tr>`).join("") + "</table>";
+      rows.map(t => `<tr><td><a class="open" data-tender="${t.id}">${esc(t.number)}</a><br><small>${esc(t.publish_date)}</small></td><td>${esc(t.title)}<br><span class="pill">${esc(t.method)}</span></td><td>${esc(t.customer_name)}</td><td>${esc(t.region)}</td><td>${esc(t.status)}</td><td class="num">${fmt(t.amount)}</td></tr>`).join("") + "</table>";
   } else {
-    $("#results").innerHTML = `<table><tr><th></th><th>№</th><th>Предмет</th><th>Поставщик</th><th>Заказчик</th><th class="num">Сумма</th></tr>` +
-      rows.map(c => `<tr><td><input type="checkbox" data-id="${c.id}"></td><td>${esc(c.number)}<br><small>${esc(c.sign_date)}</small></td><td>${esc(c.title)}</td><td>${esc(c.supplier_name)}</td><td>${esc(c.customer_name)}</td><td class="num">${fmt(c.amount)}</td></tr>`).join("") + "</table>";
+    $("#results").innerHTML = `<table><tr><th></th><th>№</th><th>Предмет</th><th>Поставщик</th><th>Заказчик</th><th class="num">Сумма</th><th>Флаги</th></tr>` +
+      rows.map(c => `<tr><td><input type="checkbox" data-id="${c.id}"></td><td><a class="open" data-contract="${c.id}">${esc(c.number)}</a><br><small>${esc(c.sign_date)}</small></td><td>${esc(c.title)}</td><td>${esc(c.supplier_name)}</td><td>${esc(c.customer_name)}</td><td class="num">${fmt(c.amount)}</td><td>${c.risk_flags.length ? `<span class="badge" title="${esc(c.risk_flags.join("; "))}">⚠ ${c.risk_flags.length}</span>` : ""}</td></tr>`).join("") + "</table>";
     document.querySelectorAll("input[data-id]").forEach(cb => cb.onchange = () => cb.checked ? selected.add(cb.dataset.id) : selected.delete(cb.dataset.id));
   }
 }
@@ -128,8 +150,82 @@ $("#compareBtn").onclick = async () => {
   const d = await (await fetch("/api/compare?ids=" + [...selected].join(","))).json();
   $("#results").innerHTML = `<h2>Сравнение договоров</h2><ul>${d.insights.map(i => `<li>${esc(i)}</li>`).join("")}</ul>
     <table><tr><th>№</th><th>Поставщик</th><th class="num">План</th><th class="num">Договор</th><th class="num">Экономия</th><th>Флаги</th></tr>` +
-    d.items.map(r => `<tr><td>${esc(r.number)}</td><td>${esc(r.supplier_name)}</td><td class="num">${fmt(r.planned_amount)}</td><td class="num">${fmt(r.amount)}</td><td class="num">${r.savings_pct ?? "—"}%</td><td class="flag">${r.risk_flags.map(esc).join("<br>")}</td></tr>`).join("") + "</table>";
+    d.items.map(r => `<tr><td><a class="open" data-contract="${r.id}">${esc(r.number)}</a></td><td>${esc(r.supplier_name)}</td><td class="num">${fmt(r.planned_amount)}</td><td class="num">${fmt(r.amount)}</td><td class="num">${r.savings_pct ?? "—"}%</td><td class="flag">${r.risk_flags.map(esc).join("<br>")}</td></tr>`).join("") + "</table>";
 };
+
+// ---- cards ----
+$("#results").addEventListener("click", e => {
+  const a = e.target.closest("a.open"); if (!a) return;
+  if (a.dataset.contract) openContract(a.dataset.contract); else openTender(a.dataset.tender);
+});
+$("#cardBody").addEventListener("click", e => {
+  const a = e.target.closest("a.open[data-tender]"); if (a) openTender(a.dataset.tender);
+});
+
+const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+const party = (name, bin) => `${esc(name)}${bin ? `<br><small class="note">БИН ${esc(bin)}</small>` : ""}`;
+function sourceLink(url) {
+  return url
+    ? `<a class="src" href="${esc(url)}" target="_blank" rel="noopener">Открыть на goszakup.gov.kz ↗</a><div class="note">Сверьте данные с первоисточником.</div>`
+    : `<span class="note">Демо-данные: этой записи нет на goszakup.gov.kz, поэтому ссылки на источник нет.</span>`;
+}
+function showCard(title, sub, html) {
+  $("#cardTitle").textContent = title; $("#cardSub").textContent = sub; $("#cardBody").innerHTML = html;
+  if (!$("#card").open) $("#card").showModal();
+}
+async function getJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status === 404 ? "Запись не найдена" : "Ошибка " + r.status);
+  return r.json();
+}
+
+async function openContract(id) {
+  let c;
+  try { c = await getJson("/api/contracts/" + id); } catch (e) { return showCard("Договор", "", `<p class="flag">${esc(e.message)}</p>`); }
+  const savings = c.savings_pct == null ? "—" : `${c.savings_pct}%`;
+  const flags = c.risk_details.length
+    ? `<ul class="flags">${c.risk_details.map(f => `<li><b>${esc(f.title)}</b><span>${esc(f.explanation)}</span></li>`).join("")}</ul>
+       <p class="note">Флаги — повод для проверки, а не вывод о нарушении.</p>`
+    : `<p class="ok">Флагов для проверки нет.</p>`;
+  const t = c.tender;
+  showCard(`Договор ${c.number}`, `${c.status || "—"} · подписан ${c.sign_date || "—"}`, `
+    <div class="kpis">
+      <div class="kpi"><small>Плановая сумма</small><b>${fmt(c.planned_amount)}</b></div>
+      <div class="kpi"><small>Сумма договора</small><b>${fmt(c.amount)}</b></div>
+      <div class="kpi"><small>Экономия</small><b>${savings}</b><small>${c.savings == null ? "" : fmt(c.savings)}</small></div>
+    </div>
+    <h2>Риск-флаги</h2>${flags}
+    <h2>Детали</h2>
+    <dl>
+      ${row("Предмет", esc(c.title))}
+      ${row("Категория", esc(c.category))}
+      ${row("Заказчик", party(c.customer_name, c.customer_bin))}
+      ${row("Поставщик", party(c.supplier_name, c.supplier_bin))}
+      ${row("Регион", esc(c.region))}
+      ${row("Способ закупки", esc(c.method))}
+      ${row("Тендер", t ? `<a class="open" data-tender="${t.id}">${esc(t.number)}</a><br><small class="note">${esc(t.title)}</small>` : "—")}
+      ${row("Источник", sourceLink(c.source_url))}
+    </dl>`);
+}
+
+async function openTender(id) {
+  let t;
+  try { t = await getJson("/api/tenders/" + id); } catch (e) { return showCard("Тендер", "", `<p class="flag">${esc(e.message)}</p>`); }
+  showCard(`Тендер ${t.number}`, `${t.status || "—"} · опубликован ${t.publish_date || "—"}`, `
+    <div class="kpis">
+      <div class="kpi"><small>Сумма</small><b>${fmt(t.amount)}</b></div>
+      <div class="kpi"><small>Лотов</small><b>${t.lots_count ?? "—"}</b></div>
+      <div class="kpi"><small>Приём заявок до</small><b>${esc(t.end_date)}</b></div>
+    </div>
+    <dl>
+      ${row("Наименование", esc(t.title))}
+      ${row("Категория", esc(t.category))}
+      ${row("Способ закупки", esc(t.method))}
+      ${row("Заказчик", party(t.customer_name, t.customer_bin))}
+      ${row("Регион", esc(t.region))}
+      ${row("Источник", sourceLink(t.source_url))}
+    </dl>`);
+}
 
 function alertBox(t) { $("#results").insertAdjacentHTML("afterbegin", `<p class="flag">${esc(t)}</p>`); }
 
