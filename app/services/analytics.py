@@ -48,13 +48,43 @@ def contracts_summary(contracts: list[Contract]) -> dict:
     }
 
 
-def risk_flags(contract: Contract) -> list[str]:
+# Each flag: code, short title and a neutral explanation of why it is worth a look.
+RISK_RULES = {
+    "single_source": (
+        "Закупка из одного источника",
+        "Договор заключён без конкурса. Это законно в ряде случаев, но цену не с кем сравнить, "
+        "поэтому стоит проверить основание для такого способа.",
+    ),
+    "no_savings": (
+        "Цена договора почти равна плановой (нет экономии)",
+        "Сумма договора отличается от плановой меньше чем на 0,5%. При конкуренции цена обычно снижается.",
+    ),
+    "terminated": (
+        "Договор расторгнут",
+        "Договор прекращён досрочно. Стоит посмотреть причину и было ли исполнение до расторжения.",
+    ),
+}
+
+
+def risk_flag_details(contract: Contract) -> list[dict]:
     """Simple, explainable red flags. Not an accusation — a prompt for review."""
-    flags = []
+    codes = []
     if (contract.method or "").startswith("Из одного"):
-        flags.append("Закупка из одного источника")
+        codes.append("single_source")
     if contract.planned_amount and contract.amount >= contract.planned_amount * 0.995:
-        flags.append("Цена договора почти равна плановой (нет экономии)")
+        codes.append("no_savings")
     if contract.status == "Расторгнут":
-        flags.append("Договор расторгнут")
-    return flags
+        codes.append("terminated")
+    return [{"code": c, "title": RISK_RULES[c][0], "explanation": RISK_RULES[c][1]} for c in codes]
+
+
+def risk_flags(contract: Contract) -> list[str]:
+    return [f["title"] for f in risk_flag_details(contract)]
+
+
+def contract_savings(contract: Contract) -> dict:
+    """Savings against the planned amount, or None when the plan is unknown."""
+    if not contract.planned_amount:
+        return {"savings": None, "savings_pct": None}
+    diff = contract.planned_amount - contract.amount
+    return {"savings": diff, "savings_pct": round(diff / contract.planned_amount * 100, 2)}
