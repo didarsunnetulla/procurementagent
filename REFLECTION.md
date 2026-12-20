@@ -47,7 +47,7 @@ Our division of work was clearest in the evaluation. I got the keys, started the
 
 There were also problems. The agent could not check the code with live APIs (Gemini, Groq) because they are not reachable from its environment, so I ran every check myself. Gemini did not work: Google closed free access for our project. We found a free replacement, Groq, and the agent changed the code for it.
 
-What I would do differently: I would start earlier and write PLAN.md before the code, as the course asks. First I would check which free APIs really work, instead of learning it after the first run. I would bring the other members in from the start, not at the end.
+What I would do differently: I would start earlier and write PLAN.md before the code, as the course asks. First I would check which free APIs really work, instead of learning it after the first run.
 
 What I think about the tools: the agent speeds up the work a lot. What would take weeks by hand, we did in a few days. But it does not replace understanding. You need to check what it did and be able to explain every part of the code yourself. I will keep working this way, but with the habit of checking the result instead of taking it on trust.
 
