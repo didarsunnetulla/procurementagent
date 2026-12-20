@@ -112,3 +112,9 @@ def test_risk_flags_are_neutral():
     from app.services.analytics import RISK_RULES
     text = " ".join(t + " " + e for t, e in RISK_RULES.values()).lower()
     assert not any(w in text for w in ("коррупц", "мошенн", "нарушител"))
+
+
+def test_search_rejects_non_positive_limit():
+    # limit=-5 used to slice rows[:-5] and return almost everything
+    assert client.get("/api/tenders", params={"limit": -5}).status_code == 422
+    assert client.get("/api/contracts", params={"limit": 0}).status_code == 422

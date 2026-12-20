@@ -40,7 +40,7 @@ def search_tenders(q: Optional[str] = None, region: Optional[str] = None, catego
                    status: Optional[str] = None, method: Optional[str] = None,
                    customer_bin: Optional[str] = None, min_amount: Optional[float] = None,
                    max_amount: Optional[float] = None, date_from: Optional[str] = None,
-                   date_to: Optional[str] = None, limit: int = Query(20, le=200)):
+                   date_to: Optional[str] = None, limit: int = Query(20, ge=1, le=200)):
     f = _filters(query=q, region=region, category=category, status=status, method=method,
                  customer_bin=customer_bin, min_amount=min_amount, max_amount=max_amount,
                  date_from=date_from, date_to=date_to, limit=limit)
@@ -60,7 +60,7 @@ def search_contracts(q: Optional[str] = None, region: Optional[str] = None, cate
                      customer_bin: Optional[str] = None, supplier_bin: Optional[str] = None,
                      min_amount: Optional[float] = None, max_amount: Optional[float] = None,
                      date_from: Optional[str] = None, date_to: Optional[str] = None,
-                     limit: int = Query(20, le=200)):
+                     limit: int = Query(20, ge=1, le=200)):
     f = _filters(query=q, region=region, category=category, customer_bin=customer_bin,
                  supplier_bin=supplier_bin, min_amount=min_amount, max_amount=max_amount,
                  date_from=date_from, date_to=date_to, limit=limit)
