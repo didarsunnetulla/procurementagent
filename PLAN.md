@@ -6,8 +6,8 @@
 Procurement Agent — AI. Пользователь (предприниматель, исследователь, гражданин) задаёт вопрос о госзакупках Казахстана на естественном языке и получает ответ на данных: список тендеров или договоров, аналитику, сравнение, риск-флаги.
 
 ## ИИ-функция и как мы её измеряем
-- Агент с вызовом инструментов (по умолчанию Groq `openai/gpt-oss-120b`, также Gemini и Claude): `search_tenders`, `search_contracts`, `get_contract`, `compare_contracts`, `analytics_summary`.
-- Оценка: 20 вопросов (`eval/cases.json`), эталон из демо-данных. Метрики: pass rate, точность выбора инструмента и параметров, факты в ответе, faithfulness. Сравнение с базовым режимом по правилам.
+- Агент с вызовом инструментов (по умолчанию Groq `openai/gpt-oss-120b`, также Gemini и Claude): `search_tenders`, `search_contracts`, `get_contract`, `compare_contracts`, `analytics_summary`, `find_risk_flags` (D16).
+ - Оценка: 20 вопросов (`eval/cases.json`), эталон из демо-данных. Метрики: pass rate, точность выбора инструмента и параметров, факты в ответе, faithfulness. Сравнение с базовым режимом по правилам.
 - Цель: агент ≥ 80% pass rate и 100% faithfulness. Результат: агент 100%, базовый режим 40% (DECISIONS.md, E9–E10).
 
 ## Сделано (v0.1)

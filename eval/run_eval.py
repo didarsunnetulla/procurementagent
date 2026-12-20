@@ -6,7 +6,7 @@ data/sample_data.json. For every case we measure:
   tool      - the agent called the expected tool
   args      - the key filters passed to that tool are correct
   answer    - the answer contains the facts from the ground truth
-              (search: at least min(3, N) correct record numbers;
+              (search, risk: at least min(3, N) correct record numbers;
                analytics: the requested figures; compare: all contracts)
   faithful  - the answer mentions no record numbers outside the ground truth
               (i.e. no hallucinated tenders/contracts)
@@ -33,7 +33,7 @@ os.environ["DATA_SOURCE"] = "mock"
 from app.agent import agent as agent_mod  # noqa: E402
 from app.goszakup.mock import MockSource  # noqa: E402
 from app.models import ChatRequest, SearchFilters  # noqa: E402
-from app.services.analytics import contracts_summary, tenders_summary  # noqa: E402
+from app.services.analytics import contracts_summary, risk_flag_codes, tenders_summary  # noqa: E402
 
 SRC = MockSource()
 ID_RE = re.compile(r"DEMO-(?:C-\d{5}|\d{4}-\d{5}-1)")
@@ -60,6 +60,9 @@ def ground_truth(case: dict) -> dict:
     if case["type"] == "compare":
         items = [SRC.get_contract(i) for i in g["contract_ids"]]
         return {"ids": {c.number for c in items}}
+    if case["type"] == "risk":
+        f = SearchFilters(**{k: v for k, v in g.items() if k != "flag"}, limit=10_000)
+        return {"ids": {c.number for c in SRC.search_contracts(f) if g["flag"] in risk_flag_codes(c)}}
     f = SearchFilters(**{**g, "limit": 10_000})
     if case["type"] == "search":
         rows = SRC.search_tenders(f) if case["tool"] == "search_tenders" else SRC.search_contracts(f)
@@ -99,7 +102,7 @@ def check_answer(case: dict, gt: dict, answer: str) -> tuple[bool, bool, str]:
     faithful = mentioned <= gt["ids"] if case["type"] != "analytics" else True
     if case["type"] == "compare":
         return gt["ids"] <= mentioned, faithful, f"mentioned {len(mentioned & gt['ids'])}/{len(gt['ids'])}"
-    if case["type"] == "search":
+    if case["type"] in ("search", "risk"):
         need = min(3, len(gt["ids"]))
         hit = len(mentioned & gt["ids"])
         if need == 0:
@@ -177,6 +180,8 @@ def run(mode: str, out_dir: Path, rescore: bool = False) -> dict:
 
     rows = []
     for case in cases:
+        if rescore and case["id"] not in saved:  # case added after that run: nothing to re-check
+            continue
         gt = ground_truth(case)
         t0 = time.time()
         try:
@@ -217,7 +222,7 @@ def run(mode: str, out_dir: Path, rescore: bool = False) -> dict:
         "errors": sum(r["error"] for r in rows),
         "pass_rate": _rate(rows, "pass"), "tool_acc": _rate(rows, "tool"), "args_acc": _rate(rows, "args"),
         "answer_acc": _rate(rows, "answer"), "faithfulness": _rate(rows, "faithful"),
-        "by_type": {t: _rate(rows, "pass", lambda r, t=t: r["type"] == t) for t in ("search", "analytics", "compare")},
+        "by_type": {t: _rate(rows, "pass", lambda r, t=t: r["type"] == t) for t in ("search", "analytics", "compare", "risk")},
         "by_lang": {lang: _rate(rows, "pass", lambda r, lang=lang: r["lang"] == lang) for lang in ("ru", "en", "kk")},
     }
     _write_results(mode, out_dir, summary, rows)

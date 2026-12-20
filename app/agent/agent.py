@@ -27,7 +27,9 @@ SYSTEM_PROMPT = """Ты — Procurement Agent, ИИ-аналитик госуд�
 - Номера тендеров и договоров приводи точно так, как они пришли из инструментов.
 - Чтобы сравнить договоры, названные по номеру, сначала найди их id через search_contracts (query = номер),
   затем вызови compare_contracts.
-- Данные в базе на русском: если вопрос на другом языке, переводи ключевые слова поиска на русский."""
+- Данные в базе на русском: если вопрос на другом языке, переводи ключевые слова поиска на русский.
+- Вопросы о рисках, расторгнутых договорах, закупках из одного источника или без экономии решай через
+  find_risk_flags; напоминай, что флаг — повод для проверки, а не вывод о нарушении."""
 
 
 def _call_tool(name: str, args: dict):
@@ -204,6 +206,9 @@ def _chat_anthropic(req: ChatRequest) -> dict:
 _REGIONS = ["Астана", "Алматы", "Шымкент", "Караганд", "Актюб", "Атырау", "ВКО", "Павлодар",
             "Костанай", "Мангистау"]
 _CATS = {"товар": "Товары", "работ": "Работы", "услуг": "Услуги"}
+_RISK_WORDS = {"single_source": ("одного источника", "одним поставщиком"),
+               "no_savings": ("без экономии", "нет экономии"),
+               "terminated": ("расторг",)}
 
 
 def _m(x: float) -> str:
@@ -223,6 +228,21 @@ def _fallback(message: str) -> dict:
     if m:
         n = float(m.group(1).replace(" ", ""))
         args["min_amount"] = n * {"млн": 1e6, "млрд": 1e9}.get(m.group(2) or "", 1)
+
+    flag = next((code for code, words in _RISK_WORDS.items() if any(w in low for w in words)), None)
+    if flag or "риск" in low:
+        if flag:
+            args["flag"] = flag
+        data = run_tool("find_risk_flags", args)
+        if not data["contracts"]:
+            return {"answer": "Договоров с такими риск-флагами не найдено.",
+                    "trace": [{"tool": "find_risk_flags", "input": args}], "mode": "fallback"}
+        lines = [f"Договоров с риск-флагами: {data['flagged_count']} из {data['checked_contracts']} "
+                 "(флаг — повод для проверки, а не вывод о нарушении):"]
+        lines += [f"  • {r['number']} — {r['title']} — {r['supplier_name']} — {_m(r['amount'])} — "
+                  f"{'; '.join(r['risk_flags'])}" for r in data["contracts"]]
+        return {"answer": "\n".join(lines), "trace": [{"tool": "find_risk_flags", "input": args}],
+                "mode": "fallback"}
 
     if any(w in low for w in ("аналит", "статист", "сводк", "топ", "экономи")):
         data = run_tool("analytics_summary", args)
