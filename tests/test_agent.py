@@ -182,3 +182,10 @@ def test_fallback_selects_analytics_and_reports_no_results(monkeypatch):
     assert "Тендеров: 2" in summary["answer"]
     assert no_results["answer"] == "Ничего не найдено. Попробуйте изменить запрос."
     assert no_results["trace"] == []
+
+def test_bad_tool_arguments_go_back_to_the_model():
+    # The model sometimes passes a contract number where an id is expected.
+    out = agent_mod._call_tool("get_contract", {"contract_id": "DEMO-C-00041"})
+    assert "error" in out and "get_contract" in out["error"]
+    out = agent_mod._call_tool("search_tenders", {"limit": "ten"})
+    assert "error" in out
