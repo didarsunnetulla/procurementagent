@@ -4,20 +4,20 @@
  "model": "openai/gpt-oss-120b",
  "cases": 23,
  "errors": 0,
- "pass_rate": 100.0,
- "tool_acc": 100.0,
- "args_acc": 100.0,
+ "pass_rate": 95.7,
+ "tool_acc": 95.7,
+ "args_acc": 95.7,
  "answer_acc": 100.0,
  "faithfulness": 100.0,
  "by_type": {
   "search": 100.0,
   "analytics": 100.0,
-  "compare": 100.0,
+  "compare": 66.7,
   "risk": 100.0
  },
  "by_lang": {
   "ru": 100.0,
-  "en": 100.0,
+  "en": 75.0,
   "kk": 100.0
  }
 }
