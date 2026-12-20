@@ -1,47 +1,45 @@
 # Procurement Agent — AI
 
-**ИИ-платформа для поиска, анализа и сравнения государственных закупок Республики Казахстан.**
+**An AI platform to search, analyze and compare public procurement in the Republic of Kazakhstan.**
 
-> Данные о госзакупках сложны и объёмны: вручную трудно найти подходящие тендеры и разобраться в договорах. Procurement Agent позволяет бизнесу, исследователям и гражданам задавать вопросы на естественном языке и получать ответы на основе открытых данных портала [goszakup.gov.kz](https://goszakup.gov.kz).
-
-🇬🇧 *Procurement Agent is an AI-powered platform to search, analyze and compare public procurement contracts in Kazakhstan. See [English summary](#english) below.*
+> Public procurement data is complex and large: it is hard to find the right tenders and understand contracts by hand. Procurement Agent lets businesses, researchers and citizens ask questions in natural language and get answers based on open data from the [goszakup.gov.kz](https://goszakup.gov.kz) portal.
 
 ---
 
-## Возможности
+## Features
 
-| Функция | Описание |
+| Feature | Description |
 |---|---|
-| 🔍 **Поиск тендеров** | По ключевым словам, региону, категории (товары / работы / услуги), способу закупки, сумме, датам, БИН заказчика |
-| 📄 **Договоры** | Поиск заключённых договоров, карточка договора, поставщик и заказчик |
-| ⚖️ **Сравнение** | Сравнение нескольких договоров: суммы, экономия от плановой цены, разброс цен |
-| 📊 **Аналитика** | Разбивка по регионам и категориям, топ заказчиков и поставщиков, экономия бюджета, индекс концентрации рынка (HHI), доля закупок из одного источника |
-| 🚩 **Риск-флаги** | Прозрачные индикаторы для проверки: закупка из одного источника, отсутствие экономии, расторжение договора. В карточке договора каждый флаг сопровождается объяснением. ИИ-агент находит такие договоры по запросу пользователя с помощью инструмента `find_risk_flags`. Флаги не являются доказательством нарушения. |
-| 🤖 **ИИ-агент** | Чат на русском, казахском или английском. Агент сам выбирает нужные инструменты (поиск, аналитику, сравнение) и объясняет результат |
+| 🔍 **Tender search** | By keywords, region, category (goods / works / services), procurement method, amount, dates, customer BIN |
+| 📄 **Contracts** | Search for signed contracts, contract card, supplier and customer |
+| ⚖️ **Comparison** | Compare several contracts: amounts, savings against the planned price, price spread |
+| 📊 **Analytics** | Breakdown by region and category, top customers and suppliers, budget savings, market concentration index (HHI), share of single-source purchases |
+| 🚩 **Risk flags** | Transparent indicators for review: single-source purchase, no savings, terminated contract. In the contract card, each flag has an explanation. The AI agent finds such contracts on request with the `find_risk_flags` tool. Flags are not proof of a violation. |
+| 🤖 **AI agent** | Chat in Russian, Kazakh or English. The agent chooses the tools it needs (search, analytics, comparison) and explains the result |
 
-## Как это работает
+## How it works
 
 ```
-Пользователь ──► Веб-интерфейс / REST API (FastAPI)
+User ──► Web interface / REST API (FastAPI)
                         │
                         ▼
-         ИИ-агент (Groq / Gemini / Claude, tool use)
-                        │  вызывает инструменты
+         AI agent (Groq / Gemini / Claude, tool use)
+                        │  calls tools
      ┌──────────────────┼───────────────────┐
      ▼                  ▼                   ▼
  search_tenders   analytics_summary   find_risk_flags ...
      │                  │                   │
-     └──────────► Слой данных (DataSource) ◄┘
+     └──────────► Data layer (DataSource) ◄─┘
                    │                    │
-           MockSource (демо)    GoszakupSource
+           MockSource (demo)    GoszakupSource
                                 (ows.goszakup.gov.kz/v3/graphql)
 ```
 
-Подробнее — в [docs/architecture.md](docs/architecture.md).
+More details: [docs/architecture.md](docs/architecture.md).
 
-## Быстрый старт
+## Quick start
 
-Нужен Python 3.11 или новее.
+You need Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/didarsunnetulla/procurementagent.git
@@ -52,41 +50,41 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Откройте http://localhost:8000. Документация API: http://localhost:8000/docs
+Open http://localhost:8000. API documentation: http://localhost:8000/docs
 
-По умолчанию приложение работает на **демо-данных** (`data/sample_data.json`): 120 тендеров и 50 договоров. Все организации и БИН в них вымышленные. Ключи для запуска не нужны.
+By default the app works on **demo data** (`data/sample_data.json`): 120 tenders and 50 contracts. All organizations and BINs in it are fictional. No keys are needed to run it.
 
-### Подключение ИИ
+### Connecting AI
 
-Агент работает с одной из трёх моделей. Добавьте в `.env` один из ключей:
+The agent works with one of three models. Add one of these keys to `.env`:
 
 ```
-# Groq: бесплатно, без карты. Ключ из https://console.groq.com (начинается с "gsk_")
+# Groq: free, no card needed. Key from https://console.groq.com (starts with "gsk_")
 GROQ_API_KEY=gsk_...
 OPENAI_MODEL=openai/gpt-oss-120b
 
-# Google Gemini: ключ из https://aistudio.google.com (начинается с "AQ." или "AIza")
+# Google Gemini: key from https://aistudio.google.com (starts with "AQ." or "AIza")
 GEMINI_API_KEY=AQ....
 GEMINI_MODEL=gemini-flash-latest
 
-# или Anthropic Claude: ключ из https://console.anthropic.com
+# or Anthropic Claude: key from https://console.anthropic.com
 ANTHROPIC_API_KEY=sk-ant-...
 LLM_MODEL=claude-sonnet-5-5
 ```
 
-Если задано несколько ключей, порядок такой: Groq, затем Gemini, затем Claude. Выбрать явно можно через `LLM_PROVIDER=openai|gemini|anthropic`. Режим `openai` работает с любым OpenAI-совместимым API (Groq, OpenRouter, OpenAI): адрес задаётся в `OPENAI_BASE_URL`.
+If several keys are set, the order is: Groq, then Gemini, then Claude. You can choose one with `LLM_PROVIDER=openai|gemini|anthropic`. The `openai` mode works with any OpenAI-compatible API (Groq, OpenRouter, OpenAI): set the address in `OPENAI_BASE_URL`.
 
-Без ключа агент работает в базовом режиме: распознаёт регион, категорию и сумму по простым правилам.
+Without a key, the agent works in basic mode: it finds the region, category and amount with simple rules.
 
-### Подключение реальных данных goszakup.gov.kz
+### Connecting real goszakup.gov.kz data
 
-1. Получите токен доступа к Унифицированным сервисам (OWS) портала госзакупок. Порядок получения указан на портале goszakup.gov.kz.
-2. В `.env`:
+1. Get an access token for the Unified Services (OWS) of the procurement portal. The steps are described on goszakup.gov.kz.
+2. In `.env`:
    ```
    DATA_SOURCE=goszakup
-   GOSZAKUP_TOKEN=ваш_токен
+   GOSZAKUP_TOKEN=your_token
    ```
-3. Сверьте названия полей в `app/goszakup/queries.py` с актуальной схемой на https://ows.goszakup.gov.kz/help. При изменениях API правки нужны только в `queries.py` и `client.py`.
+3. Check the field names in `app/goszakup/queries.py` against the current schema at https://ows.goszakup.gov.kz/help. If the API changes, only `queries.py` and `client.py` need edits.
 
 ### Docker
 
@@ -96,130 +94,116 @@ docker compose up --build
 
 ## REST API
 
-| Метод | Путь | Назначение |
+| Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/tenders?q=&region=&category=&min_amount=&date_from=` | Поиск тендеров |
-| GET | `/api/tenders/{id}` | Карточка тендера |
-| GET | `/api/contracts?q=&supplier_bin=&customer_bin=` | Поиск договоров |
-| GET | `/api/contracts/{id}` | Карточка договора: экономия, риск-флаги с объяснением, тендер, ссылка на источник |
-| GET | `/api/compare?ids=5004,5010` | Сравнение договоров |
-| GET | `/api/analytics?region=&category=` | Сводная аналитика |
-| POST | `/api/agent/chat` | Чат с ИИ-агентом `{"message": "...", "history": []}` |
+| GET | `/api/tenders?q=&region=&category=&min_amount=&date_from=` | Tender search |
+| GET | `/api/tenders/{id}` | Tender card |
+| GET | `/api/contracts?q=&supplier_bin=&customer_bin=` | Contract search |
+| GET | `/api/contracts/{id}` | Contract card: savings, risk flags with explanations, tender, link to the source |
+| GET | `/api/compare?ids=5004,5010` | Contract comparison |
+| GET | `/api/analytics?region=&category=` | Summary analytics |
+| POST | `/api/agent/chat` | Chat with the AI agent `{"message": "...", "history": []}` |
 
-Пример:
+Example:
 
 ```bash
 curl -X POST localhost:8000/api/agent/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "Какие договоры на ремонт дорог больше 100 млн? Кто основные поставщики?"}'
+  -d '{"message": "Which road repair contracts are over 100 million? Who are the main suppliers?"}'
 ```
 
-## Структура проекта
+## Project structure
 
 ```
-procurement-agent/
+procurementagent/
 ├── app/
-│   ├── main.py              # FastAPI: REST API и раздача веб-интерфейса
-│   ├── config.py            # настройки из .env
-│   ├── models.py            # единые модели Tender / Contract
+│   ├── main.py              # FastAPI: REST API and the web interface
+│   ├── config.py            # settings from .env
+│   ├── models.py            # shared Tender / Contract models
 │   ├── goszakup/
-│   │   ├── base.py          # интерфейс источника данных
-│   │   ├── client.py        # клиент OWS API goszakup.gov.kz (GraphQL)
-│   │   ├── queries.py       # GraphQL-запросы
-│   │   └── mock.py          # демо-источник
+│   │   ├── base.py          # data source interface
+│   │   ├── client.py        # goszakup.gov.kz OWS API client (GraphQL)
+│   │   ├── queries.py       # GraphQL queries
+│   │   └── mock.py          # demo source
 │   ├── services/
-│   │   ├── analytics.py     # сводки, HHI, экономия, риск-флаги
-│   │   └── compare.py       # сравнение договоров
+│   │   ├── analytics.py     # summaries, HHI, savings, risk flags
+│   │   └── compare.py       # contract comparison
 │   └── agent/
-│       ├── agent.py         # цикл ИИ-агента и базовый режим
-│       └── tools.py         # инструменты агента
-├── web/index.html           # веб-интерфейс
-├── data/sample_data.json    # демо-данные (вымышленные)
+│       ├── agent.py         # AI agent loop and basic mode
+│       └── tools.py         # agent tools
+├── web/index.html           # web interface
+├── data/sample_data.json    # demo data (fictional)
 ├── scripts/generate_sample_data.py
-├── eval/                # оценка ИИ: кейсы, скрипт, результаты
-├── agent-logs/          # сессии с агентом
+├── eval/                    # AI evaluation: cases, script, results
+├── agent-logs/              # sessions with the agent
 ├── tests/
 └── docs/architecture.md
 ```
 
-## Оценка ИИ-функции
+## AI evaluation
 
-23 тестовых вопроса (`eval/cases.json`): поиск, аналитика, сравнение и риск-флаги на русском, английском и казахском. Эталонные ответы считаются кодом из демо-данных. Для каждого вопроса проверяется:
+23 test questions (`eval/cases.json`): search, analytics, comparison and risk flags in Russian, English and Kazakh. The gold answers are computed by code from the demo data. For each question we check:
 
-- **tool** — агент вызвал нужный инструмент;
-- **args** — передал правильные фильтры (регион, категория, сумма, БИН);
-- **answer** — в ответе есть верные факты (номера записей, количества, экономия);
-- **faithful** — в ответе нет выдуманных номеров тендеров или договоров.
+- **tool** — the agent called the right tool;
+- **args** — it passed the right filters (region, category, amount, BIN);
+- **answer** — the answer has the correct facts (record numbers, counts, savings);
+- **faithful** — the answer has no made-up tender or contract numbers.
 
 ```bash
-python eval/run_eval.py --mode fallback   # базовый режим по правилам (baseline)
-python eval/run_eval.py --mode llm        # ИИ-агент, нужен GROQ_API_KEY, GEMINI_API_KEY или ANTHROPIC_API_KEY
+python eval/run_eval.py --mode fallback   # rule-based basic mode (baseline)
+python eval/run_eval.py --mode llm        # AI agent, needs GROQ_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY
 ```
 
-Оценку можно запустить и на GitHub, без установки. Добавьте секрет `GROQ_API_KEY` (или `GEMINI_API_KEY`) в Settings → Secrets and variables → Actions, затем откройте Actions → «LLM evaluation» → Run workflow. Результаты сохранятся в `eval/results/`.
+You can also run the evaluation on GitHub, without installing anything. Add the secret `GROQ_API_KEY` (or `GEMINI_API_KEY`) in Settings → Secrets and variables → Actions, then open Actions → "LLM evaluation" → Run workflow. The results are saved to `eval/results/`.
 
-| Режим | Pass rate | Tool | Args | Answer | Faithful | ru | en | kk |
+| Mode (23 questions) | Pass rate | Tool | Args | Answer | Faithful | ru | en | kk |
 |---|---|---|---|---|---|---|---|---|
-| Базовый (правила), 23 вопроса | 39.1% | 73.9% | 47.8% | 52.2% | 52.2% | 56.2% | 0% | 0% |
-| **ИИ-агент (Groq, gpt-oss-120b)**, 20 вопросов до `find_risk_flags` | **100%** | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| Basic (rules) | 39.1% | 73.9% | 47.8% | 52.2% | 52.2% | 56.2% | 0% | 0% |
+| **AI agent (Groq, gpt-oss-120b)** | **95.7%** | 95.7% | 95.7% | 100% | 100% | 100% | 75% | 100% |
 
-Результат ИИ-агента получен до добавления инструмента `find_risk_flags` и кейсов r01–r03; прогон на 23 вопросах нужно повторить (см. DECISIONS.md, D13). На 20 вопросах агент ответил правильно на все и ни разу не выдумал номер тендера или договора. Базовый режим не справляется с английским, казахским и сравнением договоров. Набор небольшой (20 вопросов), и два исправления в самой системе оценки сделаны после первого прогона; оба описаны в [DECISIONS.md](DECISIONS.md) (E9, E10). Исходный результат первого прогона сохранён в `eval/results/archive/`.
+The AI agent gave correct facts in all 23 answers and never made up a tender or contract number. It failed one case: in c02 (English, compare two contracts) it named both contracts but did not call the `compare_contracts` tool. The basic mode cannot handle English, Kazakh or contract comparison. The set is small (23 questions), and two fixes to the evaluation system itself were made after the first run; both are described in [DECISIONS.md](DECISIONS.md) (E9, E10). The original first-run results are kept in `eval/results/archive/`.
 
+Detailed results and model answers are in `eval/results/`. To rescore saved answers without calling the model: `python eval/run_eval.py --rescore llm`.
 
-Подробные результаты и ответы модели лежат в `eval/results/`. Пересчитать сохранённые ответы без обращения к модели: `python eval/run_eval.py --rescore llm`.
-
-## Тесты
+## Tests
 
 ```bash
 pytest -q
 ```
 
-## Процесс разработки с агентом
+## Development process with the agent
 
-| Файл | Содержание |
+| File | Content |
 |---|---|
-| [PLAN.md](PLAN.md) | План и распределение задач |
-| [AGENTS.md](AGENTS.md) | Инструкции для ИИ-агента |
-| [DECISIONS.md](DECISIONS.md) | Решения и ошибки агента |
-| [agent-logs/](agent-logs/) | Ключевые сессии с агентом |
-| [REFLECTION.md](REFLECTION.md) | Рефлексия команды |
+| [PLAN.md](PLAN.md) | Plan and task split |
+| [AGENTS.md](AGENTS.md) | Instructions for the AI agent |
+| [DECISIONS.md](DECISIONS.md) | Decisions and agent mistakes |
+| [agent-logs/](agent-logs/) | Key sessions with the agent |
+| [REFLECTION.md](REFLECTION.md) | Team reflection |
 
-## Используемые компоненты
+## Third-party components
 
-- [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [Pydantic](https://docs.pydantic.dev), [httpx](https://www.python-httpx.org): веб-сервер и HTTP;
-- [OpenAI Python SDK](https://github.com/openai/openai-python): клиент для OpenAI-совместимых API (по умолчанию [Groq](https://groq.com), модель gpt-oss-120b);
-- [Google GenAI SDK](https://github.com/googleapis/python-genai): модель Gemini;
-- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): модель Claude, второй вариант;
-- [pytest](https://pytest.org): тесты;
-- Унифицированные сервисы (OWS API) портала [goszakup.gov.kz](https://goszakup.gov.kz): источник реальных данных.
+- [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [Pydantic](https://docs.pydantic.dev), [httpx](https://www.python-httpx.org): web server and HTTP;
+- [OpenAI Python SDK](https://github.com/openai/openai-python): client for OpenAI-compatible APIs (by default [Groq](https://groq.com), model gpt-oss-120b);
+- [Google GenAI SDK](https://github.com/googleapis/python-genai): Gemini model;
+- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): Claude model, another option;
+- [pytest](https://pytest.org): tests;
+- Unified Services (OWS API) of [goszakup.gov.kz](https://goszakup.gov.kz): source of real data.
 
-## Дорожная карта
+## Roadmap
 
-- [ ] Кэширование и локальная база (PostgreSQL) для быстрых запросов по истории
-- [ ] Семантический поиск по описаниям лотов (эмбеддинги)
-- [ ] Планы закупок и реестр недобросовестных поставщиков
-- [ ] Уведомления о новых тендерах по подписке (Telegram, email)
-- [ ] Интерфейс на казахском языке
-- [ ] Интеграция с другими площадками (zakup.sk.kz, fms.ecc.kz)
+- [ ] Caching and a local database (PostgreSQL) for fast queries over history
+- [ ] Semantic search over lot descriptions (embeddings)
+- [ ] Procurement plans and the register of unreliable suppliers
+- [ ] Notifications about new tenders by subscription (Telegram, email)
+- [ ] Interface in Kazakh
+- [ ] Integration with other platforms (zakup.sk.kz, fms.ecc.kz)
 
-## Ограничения
+## Limitations
 
-- Риск-флаги — это повод для проверки, а не вывод о нарушении.
-- Ответы ИИ нужно сверять с первоисточником на goszakup.gov.kz.
+- Risk flags are a reason to check, not a conclusion about a violation.
+- AI answers should be checked against the original source on goszakup.gov.kz.
 
-## Лицензия
+## License
 
-MIT. См. [LICENSE](LICENSE).
-
----
-
-<a name="english"></a>
-## English summary
-
-Government procurement data is complex and hard to analyze manually. **Procurement Agent** lets businesses, researchers and citizens search tenders, inspect and compare contracts, and get analytics (regional and category breakdowns, top suppliers, budget savings, market concentration, transparent risk flags) through a web UI, a REST API and an AI agent that uses tools over the data.
-
-- Runs out of the box on a fictional demo dataset. No keys are needed.
-- Set `GROQ_API_KEY` (free), `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` to enable the LLM agent.
-- Set `DATA_SOURCE=goszakup` and `GOSZAKUP_TOKEN` to use live data from the goszakup.gov.kz OWS API.
-
-Quick start: `pip install -r requirements.txt && uvicorn app.main:app --reload`, then open http://localhost:8000.
+MIT. See [LICENSE](LICENSE).
