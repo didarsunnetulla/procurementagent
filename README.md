@@ -44,8 +44,8 @@
 Нужен Python 3.11 или новее.
 
 ```bash
-git clone https://github.com/<ваш-аккаунт>/procurement-agent.git
-cd procurement-agent
+git clone https://github.com/didarsunnetulla/procurementagent.git
+cd procurementagent
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
