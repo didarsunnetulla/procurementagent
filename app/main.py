@@ -9,7 +9,8 @@ from app.agent.agent import chat
 from app.config import get_settings
 from app.goszakup import get_source
 from app.models import ChatRequest, SearchFilters
-from app.services.analytics import contracts_summary, risk_flags, tenders_summary
+from app.services.analytics import (contract_savings, contracts_summary, risk_flag_details, risk_flags,
+                                    tenders_summary)
 from app.services.compare import compare_contracts
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -39,7 +40,7 @@ def search_tenders(q: Optional[str] = None, region: Optional[str] = None, catego
                    status: Optional[str] = None, method: Optional[str] = None,
                    customer_bin: Optional[str] = None, min_amount: Optional[float] = None,
                    max_amount: Optional[float] = None, date_from: Optional[str] = None,
-                   date_to: Optional[str] = None, limit: int = Query(20, le=200)):
+                   date_to: Optional[str] = None, limit: int = Query(20, ge=1, le=200)):
     f = _filters(query=q, region=region, category=category, status=status, method=method,
                  customer_bin=customer_bin, min_amount=min_amount, max_amount=max_amount,
                  date_from=date_from, date_to=date_to, limit=limit)
@@ -59,19 +60,32 @@ def search_contracts(q: Optional[str] = None, region: Optional[str] = None, cate
                      customer_bin: Optional[str] = None, supplier_bin: Optional[str] = None,
                      min_amount: Optional[float] = None, max_amount: Optional[float] = None,
                      date_from: Optional[str] = None, date_to: Optional[str] = None,
-                     limit: int = Query(20, le=200)):
+                     limit: int = Query(20, ge=1, le=200)):
     f = _filters(query=q, region=region, category=category, customer_bin=customer_bin,
                  supplier_bin=supplier_bin, min_amount=min_amount, max_amount=max_amount,
                  date_from=date_from, date_to=date_to, limit=limit)
-    return get_source().search_contracts(f)
+    return [{**c.model_dump(), "risk_flags": risk_flags(c)} for c in get_source().search_contracts(f)]
 
 
 @app.get("/api/contracts/{contract_id}")
 def get_contract(contract_id: int):
-    c = get_source().get_contract(contract_id)
+    """Contract card: the contract, savings, explained risk flags, its tender and a link to the source."""
+    src = get_source()
+    c = src.get_contract(contract_id)
     if not c:
         raise HTTPException(404, "Contract not found")
-    return {**c.model_dump(), "risk_flags": risk_flags(c)}
+    tender = src.get_tender(c.tender_id) if c.tender_id else None
+    details = risk_flag_details(c)
+    return {
+        **c.model_dump(),
+        **contract_savings(c),
+        "risk_flags": [f["title"] for f in details],
+        "risk_details": details,
+        "tender": tender.model_dump(include={"id", "number", "title", "status", "amount", "source_url"})
+        if tender else None,
+        # The portal page of the announcement the contract came from; None on demo data.
+        "source_url": tender.source_url if tender else None,
+    }
 
 
 @app.get("/api/compare")

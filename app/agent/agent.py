@@ -32,6 +32,15 @@ SYSTEM_PROMPT = """Ты — Procurement Agent, ИИ-аналитик госуд�
   find_risk_flags; напоминай, что флаг — повод для проверки, а не вывод о нарушении."""
 
 
+def _call_tool(name: str, args: dict):
+    """Runs a tool for the LLM. A bad argument (e.g. a contract number instead of an id)
+    goes back to the model as an error it can fix, instead of failing the whole request."""
+    try:
+        return run_tool(name, args)
+    except (ValueError, TypeError, KeyError) as e:  # pydantic ValidationError is a ValueError
+        return {"error": f"invalid arguments for {name}: {e}"}
+
+
 def _dump(out) -> str:
     return json.dumps(out, ensure_ascii=False, default=str)[:30_000]
 
@@ -95,7 +104,7 @@ def _chat_openai(req: ChatRequest, client=None) -> dict:
                 args = json.loads(tc.function.arguments or "{}")
             except json.JSONDecodeError:
                 args = {}
-            out = run_tool(tc.function.name, args)
+            out = _call_tool(tc.function.name, args)
             trace.append({"tool": tc.function.name, "input": args})
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": _dump(out)})
 
@@ -147,7 +156,7 @@ def _chat_gemini(req: ChatRequest, client=None) -> dict:
         parts = []
         for fc in calls:
             args = dict(fc.args or {})
-            out = run_tool(fc.name, args)
+            out = _call_tool(fc.name, args)
             trace.append({"tool": fc.name, "input": args})
             payload = json.loads(json.dumps(out, ensure_ascii=False, default=str))  # plain JSON types
             parts.append(types.Part.from_function_response(name=fc.name, id=fc.id, response={"result": payload}))
@@ -182,7 +191,7 @@ def _chat_anthropic(req: ChatRequest) -> dict:
         results = []
         for block in resp.content:
             if block.type == "tool_use":
-                out = run_tool(block.name, block.input)
+                out = _call_tool(block.name, block.input)
                 trace.append({"tool": block.name, "input": block.input})
                 results.append({"type": "tool_result", "tool_use_id": block.id, "content": _dump(out)})
         messages.append({"role": "user", "content": results})
@@ -258,7 +267,7 @@ def _fallback(message: str) -> dict:
         rows = run_tool(tool, args)
     if not rows:
         return {"answer": "Ничего не найдено. Попробуйте изменить запрос.", "trace": [], "mode": "fallback"}
-    lines = [f"Найдено записей: {len(rows)} (базовый режим — добавьте ANTHROPIC_API_KEY для ИИ-анализа):"]
+    lines = [f"Найдено записей: {len(rows)} (базовый режим — добавьте GROQ_API_KEY для ИИ-анализа):"]
     for r in rows:
         who = r.get("supplier_name") or r.get("customer_name")
         lines.append(f"  • {r['number']} — {r.get('title')} — {who} — {_m(r['amount'])}")
