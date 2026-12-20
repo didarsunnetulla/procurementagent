@@ -154,11 +154,13 @@ def run(mode: str, out_dir: Path, rescore: bool = False) -> dict:
         prev = json.loads((out_dir / f"{mode}.json").read_text(encoding="utf-8"))
         saved = {r["id"]: r for r in prev["rows"]}
         prev_summary = prev["summary"]
+        cases_by_id = {case["id"]: case for case in cases}
+        cases = [cases_by_id[case_id] for case_id in saved]
     if rescore:
         def ask(q, _by_q={r["question"]: r for r in saved.values()}):
             r = _by_q[q]
             return {"answer": r["response"], "provider": r.get("provider"), "error": r.get("error", False),
-                    "trace": r.get("trace") or [{"tool": t, "input": None} for t in r["tools_called"]],
+                    "trace": r.get("trace") or [{"tool": t, "input": None} for t in r.get("tools_called", [])],
                     "_seconds": r.get("seconds", 0)}
     elif mode == "fallback":
         ask = lambda q: agent_mod._fallback(q)  # noqa: E731
@@ -185,6 +187,8 @@ def run(mode: str, out_dir: Path, rescore: bool = False) -> dict:
         tools = [s["tool"] for s in res.get("trace", [])]
         called = next((s["input"] for s in res.get("trace", []) if s["tool"] == case["tool"]), None)
         tool_ok = case["tool"] in tools
+        if rescore and not saved[case["id"]].get("trace") and not saved[case["id"]].get("tools_called"):
+            tool_ok = saved[case["id"]]["tool"]
         if rescore and not any(st.get("input") is not None for st in saved[case["id"]].get("trace") or []):
             # older results stored no tool inputs: keep the args verdict computed at run time
             args_ok = saved[case["id"]]["args"]
