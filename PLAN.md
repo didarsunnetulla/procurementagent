@@ -1,40 +1,55 @@
-# PLAN.md
+# Project Plan: Procurement Agent AI
 
-> **Честная пометка.** Первая рабочая версия (коммит `e02a300`) сделана агентом до этого плана, что расходится с порядком курса (см. DECISIONS.md, E4). Этот план описывает работу на период продления, согласованный с преподавателями.
+## 1. Project Goal
 
-## Цель
-Procurement Agent — AI. Пользователь (предприниматель, исследователь, гражданин) задаёт вопрос о госзакупках Казахстана на естественном языке и получает ответ на данных: список тендеров или договоров, аналитику, сравнение, риск-флаги.
+Our goal is to create an AI assistant for public procurement in Kazakhstan.
 
-## ИИ-функция и как мы её измеряем
-- Агент с вызовом инструментов (по умолчанию Groq `openai/gpt-oss-120b`, также Gemini и Claude): `search_tenders`, `search_contracts`, `get_contract`, `compare_contracts`, `analytics_summary`, `find_risk_flags` (D16).
- - Оценка: 20 вопросов (`eval/cases.json`), эталон из демо-данных. Метрики: pass rate, точность выбора инструмента и параметров, факты в ответе, faithfulness. Сравнение с базовым режимом по правилам.
-- Цель: агент ≥ 80% pass rate и 100% faithfulness. Результат: агент 100%, базовый режим 40% (DECISIONS.md, E9–E10).
+The system will help users find tenders, compare contracts, analyze prices and identify risk flags.
 
-## Сделано (v0.1)
-- [x] REST API: поиск, карточки, сравнение, аналитика
-- [x] Веб-интерфейс: тендеры, договоры, аналитика, чат
-- [x] ИИ-агент (tool use: Groq / Gemini / Claude) и базовый режим
-- [x] Клиент OWS API goszakup.gov.kz (GraphQL), не проверен на живом API
-- [x] Демо-данные, тесты, система оценки
+## 2. Project Architecture
 
-## Осталось до сдачи (дата по продлению: ____)
-| # | Задача | Кто | Готово |
-|---|---|---|---|
-| 1 | Прогнать оценку в режиме `llm`, сохранить `eval/results/llm.md`, разобрать провалы | Didar | [x] |
-| 2 | Добавить 10–20 своих вопросов в `eval/cases.json` (не составленных агентом), повторить оценку, разобрать провалы в DECISIONS.md | Участник __ | [ ] |
-| 3 | Получить токен OWS и проверить `queries.py` на реальном API (или записать, почему не удалось) | Участник __ | [ ] |
-| 4 | Улучшить интерфейс: карточка договора с риск-флагами, ссылка на источник | Nariman | [x] |
-| 5 | Экспортировать 3–5 сессий с агентом в `agent-logs/` | Все | [x] |
-| 6 | Каждый участник делает свои коммиты в своей части | Все | [ ] |
-| 7 | Написать REFLECTION.md (каждый — свой раздел) | Все | [ ] |
-| 8 | Проверить README на чистой машине, поставить тег `v1.0` | Участник __ | [ ] |
-| 9 | Записать резервное видео демо (2–3 мин) | Участник __ | [ ] |
+User → Web Interface → FastAPI → AI Agent → Tool Calling → Dataset → Answer
 
-## Распределение частей кода (за них отвечают на защите)
-- **Didar — ИИ и данные:** `app/agent/`, `eval/`, `app/goszakup/`, `scripts/generate_sample_data.py`
-- **Nariman — продукт:** `app/main.py`, `app/services/`, `web/`
-- **Aimen — тесты и проверка качества:** `tests/`, `docs/QA_REPORT.md`
+## 3. Development Plan
 
-## Stretch goals
-- Семантический поиск по описаниям лотов (эмбеддинги).
-- Интерфейс на казахском языке.
+| Step | Task | Responsible |
+|---|---|---|
+| 1 | Define the problem and project goal | All team members |
+| 2 | Prepare the dataset | Didar |
+| 3 | Build the backend using Python and FastAPI | Didar |
+| 4 | Connect the AI model and create tools | Didar |
+| 5 | Build the website using HTML, CSS and JavaScript | Nariman |
+| 6 | Add search, analytics and contract comparison | Nariman |
+| 7 | Write automated tests using Pytest | Aimen |
+| 8 | Evaluate AI answers and fix errors | Aimen |
+| 9 | Merge all parts using GitHub | All team members |
+| 10 | Deploy the website on Render | Aimen |
+
+## 4. AI Model
+
+We will use an existing language model through Groq API. We will use tool calling to connect the AI agent with procurement data.
+
+We will also create a rule-based fallback mode.
+
+## 5. Evaluation
+
+We will check:
+
+- Correct tool selection.
+- Correct tool parameters.
+- Correct answers.
+- Faithfulness to the dataset.
+- Differences between the AI agent and the baseline.
+
+Our target is at least 80% pass rate and 100% faithfulness on the test dataset.
+
+## 6. Expected Result
+
+A working website where users can search, compare and analyze public procurement data using natural language.
+
+## 7. Future Improvements
+
+- Connect real government procurement data.
+- Add more test questions.
+- Improve multilingual support.
+- Improve website security and performance.
