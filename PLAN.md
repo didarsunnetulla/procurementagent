@@ -11,6 +11,49 @@ The system will help users find tenders, compare contracts, analyze prices and i
 User → Web Interface → FastAPI → AI Agent → Tool Calling → Dataset → Answer
 
 ## 3. Development Plan
+## General Project Plan
+
+1. Problem Definition
+   - Identify problems in public procurement in Kazakhstan.
+   - Define the project goal and user needs.
+
+2. Project Planning
+   - Design the system architecture.
+   - Divide tasks between team members.
+
+3. Data Preparation
+   - Prepare demo data with tenders and contracts.
+
+4. Backend Development (Didar)
+   - Create the REST API using Python and FastAPI.
+   - Develop tools for search, analytics and comparison.
+
+5. AI Integration (Didar)
+   - Connect GPT-OSS 120B through Groq API.
+   - Implement tool calling and fallback mode.
+
+6. Frontend Development (Nariman)
+   - Build the website using HTML, CSS and JavaScript.
+   - Add filters, contract details and risk flags.
+
+7. Testing and Evaluation (Aimen)
+   - Write automated tests using Pytest.
+   - Evaluate AI answers.
+   - Compare LLM and fallback results.
+   - Find and fix errors.
+
+8. Project Integration (All Members)
+   - Merge team branches into main.
+   - Run automated CI tests using GitHub Actions.
+
+9. Deployment (Aimen)
+   - Deploy the application on Render.
+   - Check public access to the website.
+
+10. Future Improvements
+    - Connect real public procurement data.
+    - Expand the evaluation dataset.
+    - Improve accuracy, security and performance.
 
 | Step | Task | Responsible |
 |---|---|---|
